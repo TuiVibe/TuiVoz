@@ -304,7 +304,3 @@ Triệu chứng: post nhúng `[IMG]https://cdnphoto.dantri.com.vn/...` hiển th
 Triệu chứng: bấm thread A rồi B ngay; API của A về sau → `app.innerHTML` hiện A dưới URL B (signals cũng gửi nhầm thread).
 - `core/dom.js`: `newNav()` (router gọi mỗi lần route) + `navToken()`; mọi view `const live = navToken()` sau `loading()`, `if (!live()) return;` ngay sau await chính, catch chỉ vẽ `errorBox` khi `live()`. `viewHome` thay check `location.pathname === '/'` bằng `live()`.
 - Gotcha: view mới có `await` trước khi ghi `app` phải theo đúng pattern này. Xoá `assets/app.css` + `assets/css/app.css` (bundle chết, không ai tham chiếu). Bump `tv-static-v43`→`v44`.
-
-### §7.14 Mở thread lần đầu chờ reactions rồi mới tải thread
-Triệu chứng: catalog reactions hết cache (TTL 24h) → `api.reactions()` (~300ms) chạy trước `api.thread()`.
-- `views/thread.js`: gộp reactions vào `Promise.all` cùng thread + smilies; `.catch(() => [])` giữ để lỗi reactions không làm hỏng thread. Bump `tv-static-v44`→`v45`.
