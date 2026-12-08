@@ -7,7 +7,7 @@
 - **Upstream**: voz.vn API + HTML scrape (`/p/:id/reactions`), data.voz.vn (avatar, Range), api.imgur.com, pik.vn/api/upload, v.douyin.com, Flickr oEmbed.
 - **Comments**: mọi file JS/CSS/HTML mở đầu bằng 1 dòng kdoc mô tả file (`/** … */` / `/* … */` / `<!-- … -->`; userscript đặt sau khối `==UserScript==`); mọi comment trong code đều 1 dòng ngắn (~≤10 từ) chỉ giữ "why"/gotcha, comment nói-lại-code bị xoá, divider `// foo` / `/* foo */`.
 - **Verify**: `node --check` từng file JS/MJS
-- **⚠️ BẮT BUỘC khi đổi file trong `public/assets/`** (JS/CSS/font/ảnh — đúng pattern `CACHEABLE` trong `sw.js`): bump `CACHE` version trong `public/sw.js` (`tv-static-vN` → `vN+1`) trước khi deploy. SW cache-first và chỉ dọn cache cũ khi activate version mới — quên bump = user giữ asset cũ tới tận 30+ ngày (đây chính là nguồn bug "deploy rồi mà không thấy đổi gì"). File ngoài `/assets/` (sw.js, index.html, userscript) không bị cache nên không cần bump.
+- **⚠️ BẮT BUỘC khi đổi file trong `public/assets/`** (JS/CSS/font/ảnh — đúng pattern `CACHEABLE` trong `sw.js`): bump `CACHE` version trong `public/sw.js` (`tv-static-vN` → `vN+1`) trước khi deploy. SW cache-first và chỉ dọn cache cũ khi activate version mới — quên bump = user giữ asset cũ tới tận 30+ ngày (đây chính là nguồn bug "deploy rồi mà không thấy đổi gì"). SW cache **mọi** file `/assets/` (cache-first, miss → `fetch` `cache:'no-cache'`); `app.js` reload 1 lần khi `controllerchange` (SW mới tiếp quản) để code đang chạy khớp cache mới (§7.16). File ngoài `/assets/` (sw.js, index.html, userscript) không bị cache nên không cần bump.
 
 ## Cấu trúc thư mục
 
@@ -300,3 +300,10 @@ Triệu chứng: post nhúng `[IMG]https://cdnphoto.dantri.com.vn/...` hiển th
 - Cùng thuộc tính cho `ui/lightbox.js` `.lb-image` (element mới tạo nên không thừa hưởng attribute ảnh gốc), thumbnail đính kèm `ui/post.js` `attachmentsBlockHtml`, và preview ảnh trong editor `lib/editorCodec.js`.
 - Verify: mở `http://127.0.0.1:3111/...` (referer bị chặn y như Vercel) → ảnh 1920×1280 load, request không còn header `Referer`, lightbox mở đúng ảnh full. `/api/image-download` vốn không gửi Referer nên nhánh proxy đã đúng sẵn.
 - Bump `sw.js` `tv-static-v42`→`v43` (bắt buộc vì `lib/`, `ui/` nằm trong CACHEABLE).
+
+### §7.16 Trắng trang / chạy bản cũ sau deploy (mục 12 + HTTP cache)
+Triệu chứng: lần mở đầu sau deploy trắng trang `does not provide an export named …`; hoặc vẫn chạy code cũ tới 1 giờ dù đã bump `CACHE`.
+- Nguyên nhân: `CACHEABLE` chỉ gồm `css|icons|lib|ui|views|fonts` → `core/`, `filters/`, `app.js`, `api.js` lấy mới từ mạng còn `lib/ui/views` cũ từ cache → trộn phiên bản. Thêm `vercel.json` `/assets/*` `max-age=3600` → HTTP cache trình duyệt giữ file cũ, bump SW không xoá được.
+- Fix: `sw.js` `CACHEABLE = /\/assets\//`, miss fetch `cache:'no-cache'`; `app.js` `controllerchange` → `location.reload()` (bỏ qua lần cài SW đầu, khi chưa có controller); `vercel.json` `/assets` (trừ fonts) → `public, max-age=0, must-revalidate` (304 qua ETag).
+- Verify: deploy giả (export mới ở `ui/title.js` dùng trong `core/router.js`): bản cũ trắng trang + SyntaxError; bản mới hiện bản cũ nhất quán → tự reload → bản mới, 0 lỗi.
+- Gotcha: lần chuyển v43→v44 chưa có listener reload (code cũ) — chỉ lần deploy sau mới tự reload. Fonts vẫn `immutable` 1 năm: đổi nội dung font phải đổi tên file. Bump `tv-static-v43`→`v44`.

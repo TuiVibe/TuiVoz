@@ -1,7 +1,8 @@
 /** Service worker — cache-first for versioned statics only; never caches /api/*. */
 
-const CACHE = 'tv-static-v43';
-const CACHEABLE = /\/assets\/(css|icons|lib|ui|views|fonts)\//;
+const CACHE = 'tv-static-v44';
+// Every asset: a partial list let old cached modules mix with fresh uncached ones after a deploy.
+const CACHEABLE = /\/assets\//;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -24,7 +25,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(e.request).then((hit) =>
       hit ||
-      fetch(e.request).then((res) => {
+      // no-cache: the browser HTTP cache may still hold a previous deploy's file.
+      fetch(e.request, { cache: 'no-cache' }).then((res) => {
         if (res.ok) {
           const clone = res.clone();
           caches.open(CACHE).then((c) => c.put(e.request, clone));

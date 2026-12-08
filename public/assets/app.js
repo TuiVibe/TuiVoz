@@ -115,5 +115,13 @@ window.addEventListener('voz:banned-users-change', async (event) => {
 
 // Register SW right away (registration is async/non-blocking); cache statics for repeat loads.
 if ('serviceWorker' in navigator) {
+  // A new SW wipes the old cache; reload once so this page's modules match it (first install has no controller).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
