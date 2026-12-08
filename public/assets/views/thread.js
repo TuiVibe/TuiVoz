@@ -120,14 +120,12 @@ export async function viewThread(threadId, page, focusPost) {
   loading();
   const live = navToken();
   try {
-    if (!state.reactions) {
-      try {
-        state.reactions = await cachedCatalog('reactions', () => api.reactions().then((r) => r.reactions || []));
-      } catch {
-        state.reactions = [];
-      }
-    }
-    const [res] = await Promise.all([api.thread(threadId, page === 'last' ? 1 : page), loadSmilies()]);
+    const [res, reactions] = await Promise.all([
+      api.thread(threadId, page === 'last' ? 1 : page),
+      state.reactions || cachedCatalog('reactions', () => api.reactions().then((r) => r.reactions || [])).catch(() => []),
+      loadSmilies(),
+    ]);
+    state.reactions ||= reactions;
     if (!live()) return;
     const thread = res.thread;
     const posts = res.posts || [];
