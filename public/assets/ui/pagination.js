@@ -39,13 +39,27 @@ export function pagination(p, makeHref, extraHtml = '', { scrollArm = true, scro
       : '';
 
   return `<div class="pageNav">
-    ${current > 1 ? `<a href="${esc(makeHref(current - 1))}" class="pageNav-jump">‹ Trước</a>` : ''}
+    ${current > 1 ? `<a href="${esc(makeHref(current - 1))}" class="pageNav-jump" data-page-dir="prev">‹ Trước</a>` : ''}
     <ul class="pageNav-main">${items}</ul>
-    ${current < last ? `<a href="${esc(makeHref(current + 1))}" class="pageNav-jump">Sau ›</a>` : ''}
+    ${current < last ? `<a href="${esc(makeHref(current + 1))}" class="pageNav-jump" data-page-dir="next">Sau ›</a>` : ''}
     ${scrollBtn}
     ${extraHtml ? `<span class="pageNav-extra">${extraHtml}</span>` : ''}
   </div>`;
 }
+
+// ←/→ follow the pager's "Trước"/"Sau" links; bottom pager wins since infinite scroll keeps it current.
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+  if (document.querySelector('[aria-modal="true"]')) return; // lightbox/modal own the arrows
+  const pagers = app.querySelectorAll('.pageNav');
+  const pager = pagers[pagers.length - 1];
+  const link = pager?.querySelector(`[data-page-dir="${event.key === 'ArrowLeft' ? 'prev' : 'next'}"]`);
+  if (!link) return;
+  event.preventDefault();
+  navigate(link.getAttribute('href'));
+});
 
 // Arms infinite scrolling for this page.
 export function wireScrollArm() {
