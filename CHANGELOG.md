@@ -4,6 +4,11 @@ Mỗi bản phát hành ghi các thay đổi người dùng thấy được. Chi
 
 Cách phát hành: thêm mục `## [x.y.z] - YYYY-MM-DD` ở đầu file, đổi `version` trong `package.json` cho khớp, commit, rồi `git tag vx.y.z && git push origin vx.y.z`. Workflow `release` tạo GitHub Release với nội dung lấy từ mục này.
 
+## [1.4.7] - 2026-12-08
+
+### Tính năng
+- Bấm phím ← / → để sang trang trước / sau ở mọi trang có thanh phân trang; không ảnh hưởng khi đang gõ hoặc đang xem ảnh (§7.17).
+
 ## [1.4.6] - 2026-12-08
 
 ### Sửa lỗi

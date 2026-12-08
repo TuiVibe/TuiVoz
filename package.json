@@ -1,6 +1,6 @@
 {
   "name": "voz-forum",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "private": true,
   "type": "module",
   "description": "VOZ-style forum front-end built on the voz.vn REST API (OAuth2 + PKCE)",
