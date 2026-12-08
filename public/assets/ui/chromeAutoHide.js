@@ -3,8 +3,9 @@
 import { closeHeaderMenus } from './headerMenus.js';
 import { getAutoHideChrome } from '../lib/settings.js';
 
-// Matches ui/infiniteScroll.js so a jittery trackpad cannot flicker the bars.
-const REVEAL_THRESHOLD = 8;
+// Hiding stays quick; revealing needs a deliberate pull up so reading nudges don't pop the bars.
+const HIDE_THRESHOLD = 8;
+const REVEAL_THRESHOLD = 60;
 
 // Top rubber-band bounces must not read as "scrolled up".
 const TOP_SLACK = 4;
@@ -71,7 +72,7 @@ function onScroll() {
     return;
   }
   const delta = y - lastY;
-  if (Math.abs(delta) < REVEAL_THRESHOLD) return;
+  if (delta > 0 ? delta < HIDE_THRESHOLD : -delta < REVEAL_THRESHOLD) return;
   setHidden(delta > 0);
   lastY = y;
 }
