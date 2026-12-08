@@ -1,6 +1,6 @@
 /** Forum views. */
 
-import { app, state } from '../core/dom.js';
+import { app, navToken, state } from '../core/dom.js';
 import { esc, num } from '../core/utils.js';
 import { forumPath, searchForumPath, slugify, withPage } from '../core/paths.js';
 import { api } from '../api.js';
@@ -22,6 +22,7 @@ export async function viewHome() {
   setActiveNav('home');
   setBrandTitle();
   setBreadcrumbs([{ label: 'Diễn đàn' }]);
+  const live = navToken();
   const cached = readCatalog('nodes');
   if (!cached) loading();
   const paint = (nodesRes) => {
@@ -40,18 +41,19 @@ export async function viewHome() {
       const changed = !state.nodes || JSON.stringify(fresh) !== JSON.stringify(state.nodes);
       storeCatalog('nodes', fresh);
       state.nodes = fresh;
-      if ((!cached || changed) && location.pathname === '/') paint(fresh);
+      if ((!cached || changed) && live()) paint(fresh);
     }
     if (!state.nodes) throw new Error('Không tải được danh sách diễn đàn');
   } catch (err) {
     // Don't clobber the painted cached tree on background failure.
-    if (!state.nodes) app.innerHTML = errorBox(err);
+    if (!state.nodes && live()) app.innerHTML = errorBox(err);
   }
 }
 
 export async function viewForum(nodeId, page) {
   setActiveNav('home');
   loading();
+  const live = navToken();
   try {
     // Sub-forum block comes from the (cached) node tree, not /forums/{id}.
     const [forumRes, threadsRes, nodesRes] = await Promise.all([
@@ -59,6 +61,7 @@ export async function viewForum(nodeId, page) {
       api.forumThreads(nodeId, page),
       state.nodes ? Promise.resolve(state.nodes) : cachedCatalog('nodes', () => api.nodes()),
     ]);
+    if (!live()) return;
     if (!state.nodes) state.nodes = nodesRes;
     const forum = forumRes.forum;
     const crumbs = (forum.breadcrumbs || []).map((b) => ({
@@ -104,7 +107,7 @@ export async function viewForum(nodeId, page) {
       },
     });
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -123,8 +126,10 @@ function appendThreadRows(containerId, threads) {
 export async function viewSearchForum(nodeId, page) {
   setActiveNav('home');
   loading();
+  const live = navToken();
   try {
     const [nodeRes, threadsRes] = await Promise.all([api.searchForum(nodeId), api.searchForumThreads(nodeId, page)]);
+    if (!live()) return;
     const node = nodeRes.search_forum;
     const crumbs = (node.breadcrumbs || []).map((b) => ({ label: b.title }));
     setBreadcrumbs([{ label: 'Diễn đàn', href: '/' }, ...crumbs, { label: node.title }], {
@@ -173,7 +178,7 @@ export async function viewSearchForum(nodeId, page) {
       },
     });
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -182,8 +187,10 @@ export async function viewNewThreads(page) {
   setBreadcrumbs([{ label: 'Diễn đàn', href: '/' }, { label: 'Bài mới' }]);
   setTitle("What's new", page);
   loading();
+  const live = navToken();
   try {
     const res = await api.threads(page, 'post_date');
+    if (!live()) return;
     const threads = res.threads || [];
     app.innerHTML = `
       <div class="block">
@@ -196,6 +203,6 @@ export async function viewNewThreads(page) {
     wireThreadRowBans(document.querySelector('.structItemContainer'), threads);
     wirePageJump((p) => withPage('/new', p));
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }

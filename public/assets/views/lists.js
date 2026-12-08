@@ -1,6 +1,6 @@
 /** List views. */
 
-import { app } from '../core/dom.js';
+import { app, navToken } from '../core/dom.js';
 import { esc, num, timeAgo } from '../core/utils.js';
 import { userPath, withPage } from '../core/paths.js';
 import { api } from '../api.js';
@@ -21,6 +21,7 @@ export async function viewAlerts(page) {
   setTitle('Alerts', page);
   if (!requireLogin()) return;
   loading();
+  const live = navToken();
   try {
     const res = await api.alerts(page);
     const alerts = res.alerts || [];
@@ -33,6 +34,7 @@ export async function viewAlerts(page) {
                   <div class="alert-time">${timeAgo(a.event_date)}</div>
                 </div>
               </div>`));
+    if (!live()) return;
     app.innerHTML = `
       <div class="block">
         <div class="block-header">Thông báo<span class="block-header-extra">${num(res.pagination && res.pagination.total)}</span></div>
@@ -54,7 +56,7 @@ export async function viewAlerts(page) {
       refreshUnreadCounts(true);
     });
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -64,8 +66,10 @@ export async function viewBookmarks(page) {
   setTitle('Bookmarks', page);
   if (!requireLogin()) return;
   loading();
+  const live = navToken();
   try {
     const res = await api.bookmarks(page);
+    if (!live()) return;
     const items = res.bookmarks || [];
     app.innerHTML = `
       <div class="block">
@@ -86,7 +90,7 @@ export async function viewBookmarks(page) {
       </div>`;
     wirePageJump((p) => withPage('/bookmarks', p));
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -96,8 +100,10 @@ export async function viewWatched(page) {
   setTitle('Watched threads', page);
   if (!requireLogin()) return;
   loading();
+  const live = navToken();
   try {
     const res = await api.watched(page);
+    if (!live()) return;
     const threads = res.threads || [];
     app.innerHTML = `
       <div class="block">
@@ -112,6 +118,6 @@ export async function viewWatched(page) {
     wireThreadRowBans(document.querySelector('.structItemContainer'), threads);
     wirePageJump((p) => withPage('/watched', p));
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }

@@ -1,6 +1,11 @@
 /** DOM handles + global state. */
 
 export const app = document.getElementById('app');
+
+// Bumped per navigation; views drop renders whose data arrived after the user left.
+let navSeq = 0;
+export const newNav = () => ++navSeq;
+export const navToken = () => { const n = navSeq; return () => n === navSeq; };
 export const breadcrumbsEl = document.getElementById('breadcrumbs');
 export const accountEl = document.getElementById('header-account');
 export const navEl = document.getElementById('nav-list');

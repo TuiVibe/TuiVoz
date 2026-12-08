@@ -1,6 +1,6 @@
 /** Router. */
 
-import { app } from './dom.js';
+import { app, newNav } from './dom.js';
 import { idFromSegment, threadPath, dmPath, withPage, postPage } from './paths.js';
 import { api } from '../api.js';
 import { navigate } from './nav.js';
@@ -63,6 +63,7 @@ async function postLocation(postId) {
 export async function route() {
   const { segments, params, page } = parsePath();
   const head = segments[0] || '';
+  newNav();
   teardownInfiniteScroll({ keepSentinel: true });
   // Leaving a thread fires the queued read signal (views/thread.js).
   if (head !== 't') window.dispatchEvent(new Event('voz:leave-thread'));

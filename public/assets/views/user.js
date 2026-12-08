@@ -1,6 +1,6 @@
 /** Member profile view. */
 
-import { app, state } from '../core/dom.js';
+import { app, navToken, state } from '../core/dom.js';
 import { esc, num, unix, timeAgo, fullDate, postDate } from '../core/utils.js';
 import { api, ApiError } from '../api.js';
 import { userPath } from '../core/paths.js';
@@ -305,12 +305,14 @@ function memberTabUrl(user, tab) {
 export async function viewUser(userId, params = new URLSearchParams(), tabSlug = '') {
   setActiveNav('');
   loading();
+  const live = navToken();
   const tab = SLUG_TO_TAB[tabSlug] || 'wall';
   const page = Math.max(1, Number(params.get('page')) || 1);
   try {
     const res = await api.user(userId);
     const user = res.user;
     const tabHtml = await renderTab(user, tab, page);
+    if (!live()) return;
     setBreadcrumbs([{ label: 'Diễn đàn', href: '/' }, { label: user.username }]);
     setTitle(user.username, page > 1 ? page : 1);
     app.innerHTML = `
@@ -330,7 +332,7 @@ export async function viewUser(userId, params = new URLSearchParams(), tabSlug =
       applyBannedMark(names, user.user_id).catch(() => {});
     }
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -338,8 +340,10 @@ export async function viewUser(userId, params = new URLSearchParams(), tabSlug =
 export async function viewProfilePost(postId, page = 1, anchorId = '') {
   setActiveNav('');
   loading();
+  const live = navToken();
   try {
     const res = await api.profilePost(postId, page);
+    if (!live()) return;
     const post = res.profile_post || res;
     const owner = post.ProfileUser || {};
     const comments = res.comments || post.latest_comments || post.comments || res.profile_post_comments || [];
@@ -359,6 +363,6 @@ export async function viewProfilePost(postId, page = 1, anchorId = '') {
     wireThreadRowBans(app, [post.User, owner, ...comments.map((c) => c.User).filter(Boolean)]);
     if (anchorId) document.getElementById(anchorId)?.scrollIntoView({ block: 'start' });
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }

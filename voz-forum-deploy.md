@@ -25,7 +25,6 @@ TuiVoz/
 │   └── assets/
 │       ├── api.js        # Client SDK gọi /api/*
 │       ├── app.js        # Entry: boot, listener toàn cục, wire module UI
-│       ├── app.css       # CSS bundle stale — không file nào tham chiếu
 │       ├── core/         # dom, router, nav, paths, icons, utils
 │       ├── lib/          # Logic nghiệp vụ (bbcode, media, settings, stickers, upload…)
 │       ├── filters/      # Engine Bộ lọc (match/filters/apply/editor) — xem §7.4
@@ -56,8 +55,8 @@ TuiVoz/
 
 | File | Chức năng |
 |---|---|
-| `dom.js` | Handle DOM gốc + `state` toàn cục (`me`, `loggedIn`, `reactions`, `activeNav`, `breadcrumbs`). |
-| `router.js` | History router: tách `page-N`, dispatch view, redirect `/p/:id` và `/t/:id/unread`, `?post=<id>` → `/t/<slug>.<id>/page-N/#post-<id>` (`postLocation`, §7.1). Views lazy `await import()` trừ forum/thread (§7.6). |
+| `dom.js` | Handle DOM gốc + `state` toàn cục (`me`, `loggedIn`, `reactions`, `activeNav`, `breadcrumbs`); `newNav`/`navToken` chống render trễ (§7.13). |
+| `router.js` | History router: tách `page-N`, dispatch view, redirect `/p/:id` và `/t/:id/unread`, `?post=<id>` → `/t/<slug>.<id>/page-N/#post-<id>` (`postLocation`, §7.1). Views lazy `await import()` trừ forum/thread (§7.6). Mỗi lần route gọi `newNav()` (§7.13). |
 | `nav.js` | `navigate()` không reload; lưu/khôi phục scroll per history entry; `keepCurrentScroll`/`keepScroll` cho anchor. |
 | `paths.js` | Path chuẩn SEO: `threadPath`, `forumPath`, `userPath`, `dmPath`, `withPage`, `postPage`/`postPath` → `/t/<slug>.<id>/page-N/#post-<id>`. |
 | `icons.js` | SVG icon inline dạng hàm. |
@@ -300,3 +299,8 @@ Triệu chứng: post nhúng `[IMG]https://cdnphoto.dantri.com.vn/...` hiển th
 - Cùng thuộc tính cho `ui/lightbox.js` `.lb-image` (element mới tạo nên không thừa hưởng attribute ảnh gốc), thumbnail đính kèm `ui/post.js` `attachmentsBlockHtml`, và preview ảnh trong editor `lib/editorCodec.js`.
 - Verify: mở `http://127.0.0.1:3111/...` (referer bị chặn y như Vercel) → ảnh 1920×1280 load, request không còn header `Referer`, lightbox mở đúng ảnh full. `/api/image-download` vốn không gửi Referer nên nhánh proxy đã đúng sẵn.
 - Bump `sw.js` `tv-static-v42`→`v43` (bắt buộc vì `lib/`, `ui/` nằm trong CACHEABLE).
+
+### §7.13 Bấm nhanh giữa 2 trang → nội dung trang cũ đè trang mới
+Triệu chứng: bấm thread A rồi B ngay; API của A về sau → `app.innerHTML` hiện A dưới URL B (signals cũng gửi nhầm thread).
+- `core/dom.js`: `newNav()` (router gọi mỗi lần route) + `navToken()`; mọi view `const live = navToken()` sau `loading()`, `if (!live()) return;` ngay sau await chính, catch chỉ vẽ `errorBox` khi `live()`. `viewHome` thay check `location.pathname === '/'` bằng `live()`.
+- Gotcha: view mới có `await` trước khi ghi `app` phải theo đúng pattern này. Xoá `assets/app.css` + `assets/css/app.css` (bundle chết, không ai tham chiếu). Bump `tv-static-v43`→`v44`.

@@ -1,6 +1,6 @@
 /** Search view. */
 
-import { app } from '../core/dom.js';
+import { app, navToken } from '../core/dom.js';
 import { esc, num } from '../core/utils.js';
 import { navigate } from '../core/nav.js';
 import { api } from '../api.js';
@@ -46,6 +46,7 @@ export async function viewSearch(query, searchId, page) {
 
 async function runSearch(query, page, searchId, member = '') {
   loading();
+  const live = navToken();
   try {
     let id = searchId;
     if (!id) {
@@ -62,6 +63,7 @@ async function runSearch(query, page, searchId, member = '') {
       id = created.search.search_id;
     }
     const res = await api.searchResults(id, page);
+    if (!live()) return;
     const results = res.results || [];
     const resultHref = (p) => `/search?${new URLSearchParams({ q: query || '', member, id: String(id), page: String(p) })}`;
     app.innerHTML = `
@@ -84,6 +86,6 @@ async function runSearch(query, page, searchId, member = '') {
     wirePageJump(resultHref);
     wireThreadRowBans(document.querySelector('.structItemContainer'));
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }

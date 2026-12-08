@@ -1,6 +1,6 @@
 /** Thread view. */
 
-import { app, state } from '../core/dom.js';
+import { app, navToken, state } from '../core/dom.js';
 import { esc, num } from '../core/utils.js';
 import { threadPath, forumPath, userPath, withPage } from '../core/paths.js';
 import { currentPage, navigate, keepCurrentScroll } from '../core/nav.js';
@@ -118,6 +118,7 @@ function jumpToPost(id) {
 export async function viewThread(threadId, page, focusPost) {
   setActiveNav('home');
   loading();
+  const live = navToken();
   try {
     if (!state.reactions) {
       try {
@@ -127,6 +128,7 @@ export async function viewThread(threadId, page, focusPost) {
       }
     }
     const [res] = await Promise.all([api.thread(threadId, page === 'last' ? 1 : page), loadSmilies()]);
+    if (!live()) return;
     const thread = res.thread;
     const posts = res.posts || [];
     // Analytics: open on mount, read on unmount; _vozRead accumulates depth.
@@ -274,7 +276,7 @@ export async function viewThread(threadId, page, focusPost) {
       if (jumpToPost(location.hash.slice(1))) keepCurrentScroll();
     }
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 

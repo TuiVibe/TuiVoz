@@ -1,6 +1,6 @@
 /** DM views. */
 
-import { app } from '../core/dom.js';
+import { app, navToken } from '../core/dom.js';
 import { esc, num, timeAgo } from '../core/utils.js';
 import { dmPath, userPath, withPage } from '../core/paths.js';
 import { navigate, keepCurrentScroll } from '../core/nav.js';
@@ -39,8 +39,10 @@ export async function viewDmList(page) {
   setTitle('Direct messages', page);
   if (!requireLogin()) return;
   loading();
+  const live = navToken();
   try {
     const res = await api.conversations(page);
+    if (!live()) return;
     const list = res.conversations || [];
     app.innerHTML = `
       <div class="block">
@@ -71,7 +73,7 @@ export async function viewDmList(page) {
       </div>`;
     wirePageJump((p) => withPage('/direct-messages', p));
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 
@@ -79,8 +81,10 @@ export async function viewDm(conversationId, page) {
   setActiveNav('dm');
   if (!requireLogin()) return;
   loading();
+  const live = navToken();
   try {
     const res = await api.conversation(conversationId, page);
+    if (!live()) return;
     const conv = res.conversation;
     const messages = res.messages || [];
     const currentPage = res.pagination ? res.pagination.current_page : 1;
@@ -167,7 +171,7 @@ export async function viewDm(conversationId, page) {
     // Alert links resolve here with a message hash; jump like a permalink.
     if (location.hash.startsWith('#conversation-message-') && jumpToMessage(location.hash.slice(1))) keepCurrentScroll();
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
 

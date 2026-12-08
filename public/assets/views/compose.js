@@ -1,5 +1,5 @@
 /** New thread view. */
-import { app } from '../core/dom.js';
+import { app, navToken } from '../core/dom.js';
 import { esc } from '../core/utils.js';
 import { forumPath, threadPath } from '../core/paths.js';
 import { navigate } from '../core/nav.js';
@@ -14,8 +14,10 @@ export async function viewCompose(nodeId) {
   if (!requireLogin()) return;
   setTitle('Post thread');
   loading();
+  const live = navToken();
   try {
     const { forum } = await api.forum(nodeId);
+    if (!live()) return;
     setBreadcrumbs([{ label: 'Diễn đàn', href: '/' }, { label: forum.title, href: forumPath(forum) }, { label: 'Tạo chủ đề mới' }]);
     const data = forum.type_data || {};
     if (data.can_create_thread === false || forum.can_create_thread === false) {
@@ -50,6 +52,6 @@ export async function viewCompose(nodeId) {
       }
     });
   } catch (err) {
-    app.innerHTML = errorBox(err);
+    if (live()) app.innerHTML = errorBox(err);
   }
 }
