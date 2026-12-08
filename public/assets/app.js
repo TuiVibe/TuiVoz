@@ -1,6 +1,6 @@
 /** App entry point. */
 
-import { navigate, restoreScroll } from './core/nav.js';
+import { navigate, restoreScroll, reloadOnNextNav, reloadIfPending } from './core/nav.js';
 import { route } from './core/router.js';
 import { loadSession } from './ui/session.js';
 import { wireHeaderMenus } from './ui/headerMenus.js';
@@ -61,6 +61,7 @@ wireFilteredReveals();
 
 // Back/forward restores remembered scroll; scrollRestoration is manual.
 window.addEventListener('popstate', async () => {
+  if (reloadIfPending()) return;
   await route();
   restoreScroll();
 });
@@ -115,13 +116,10 @@ window.addEventListener('voz:banned-users-change', async (event) => {
 
 // Register SW right away (registration is async/non-blocking); cache statics for repeat loads.
 if ('serviceWorker' in navigator) {
-  // A new SW wipes the old cache; reload once so this page's modules match it (first install has no controller).
+  // A new SW wipes the old cache; reload on the next page change so modules match it (first install has no controller).
   const hadController = !!navigator.serviceWorker.controller;
-  let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloaded) return;
-    reloaded = true;
-    location.reload();
+    if (hadController) reloadOnNextNav();
   });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
