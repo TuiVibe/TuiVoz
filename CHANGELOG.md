@@ -4,6 +4,15 @@ Mỗi bản phát hành ghi các thay đổi người dùng thấy được. Chi
 
 Cách phát hành: thêm mục `## [x.y.z] - YYYY-MM-DD` ở đầu file, đổi `version` trong `package.json` cho khớp, commit, rồi `git tag vx.y.z && git push origin vx.y.z`. Workflow `release` tạo GitHub Release với nội dung lấy từ mục này.
 
+## [1.4.6] - 2026-12-08
+
+### Sửa lỗi
+- Sau khi deploy bản mới, app không còn trắng trang hay chạy lẫn code cũ với code mới; bản mới được nạp ở lần chuyển trang kế tiếp, không reload giữa lúc đang soạn bài (§7.16).
+
+### Cải thiện
+- Cuộn bằng chuột/trackpad mượt hơn khi trang đang bận tải ảnh (§7.14).
+- Header tự ẩn chỉ hiện lại khi kéo lên rõ ràng (~60px), không còn bật ra thụt vào khi đọc (§7.15).
+
 ## [1.4.5] - 2026-12-08
 
 ### Sửa lỗi
