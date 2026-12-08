@@ -38,20 +38,20 @@
 }
 
 /* selection follows the accent */
-:root[data-theme="dark"] ::selection { background: #414849; color: var(--text); }
-:root[data-theme-mode="catppuccin-mocha"] ::selection { background: #45475a; }
+:root[data-theme="dark"] ::selection { background: #3b4756; color: var(--text); }
+:root[data-theme-mode="catppuccin-mocha"] ::selection { background: #3f4c64; }
 
 /* Mocha re-tints the hardcoded voz label colours */
-:root[data-theme-mode="catppuccin-mocha"] .label--red { color: #f38ba8; background: rgba(243, 139, 168, .15); border-color: rgba(243, 139, 168, .45); }
-:root[data-theme-mode="catppuccin-mocha"] .label--green { color: #a6e3a1; background: rgba(166, 227, 161, .15); border-color: rgba(166, 227, 161, .45); }
-:root[data-theme-mode="catppuccin-mocha"] .label--royalBlue { color: #89b4fa; background: rgba(137, 180, 250, .15); border-color: rgba(137, 180, 250, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--red { color: #f0a0ae; background: rgba(240, 160, 174, .15); border-color: rgba(240, 160, 174, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--green { color: #a5d5b3; background: rgba(165, 213, 179, .15); border-color: rgba(165, 213, 179, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--royalBlue { color: #a8c7f0; background: rgba(168, 199, 240, .15); border-color: rgba(168, 199, 240, .45); }
 :root[data-theme-mode="catppuccin-mocha"] .label--orange,
-:root[data-theme-mode="catppuccin-mocha"] .label--accent { color: #fab387; background: rgba(250, 179, 135, .15); border-color: rgba(250, 179, 135, .45); }
-:root[data-theme-mode="catppuccin-mocha"] .label--olive { color: #f9e2af; background: rgba(249, 226, 175, .15); border-color: rgba(249, 226, 175, .45); }
-:root[data-theme-mode="catppuccin-mocha"] .label--gray { color: #a6adc8; background: rgba(166, 173, 200, .15); border-color: rgba(166, 173, 200, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--accent { color: #f2b879; background: rgba(242, 184, 121, .15); border-color: rgba(242, 184, 121, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--olive { color: #e7c98c; background: rgba(231, 201, 140, .15); border-color: rgba(231, 201, 140, .45); }
+:root[data-theme-mode="catppuccin-mocha"] .label--gray { color: #b2bdd1; background: rgba(178, 189, 209, .15); border-color: rgba(178, 189, 209, .45); }
 
 /* Mocha peach replaces the hardcoded sticky-title orange */
-:root[data-theme-mode="catppuccin-mocha"] .structItemContainer-group--sticky .structItem-title a { color: #fab387; }
+:root[data-theme-mode="catppuccin-mocha"] .structItemContainer-group--sticky .structItem-title a { color: #f2b879; }
 
 /* thread-title header + screenshot band draw on the page, keep Mocha text */
 :root[data-theme-mode="catppuccin-mocha"] .block--messages > .block-header,
