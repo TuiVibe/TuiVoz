@@ -70,9 +70,19 @@ function wireMergedScroll() {
   // Plain mouse events rather than pointer capture: capture retargets the
   // click to the strip, so shortcut links become unclickable. Window-level
   // move/up still track drags that leave the strip.
+  // While a drag is active the page must not scroll — scrolling slides the
+  // header away mid-drag and auto-hide swallows it. Wheel input during the
+  // drag goes into the strip horizontally instead.
+  const onDragWheel = (event) => {
+    event.preventDefault();
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    ul.scrollLeft += delta;
+  };
   ul.addEventListener('mousedown', (event) => {
     if (event.button !== 0) return;
     dragging = true;
+    // Attached only mid-drag: a permanent non-passive window wheel listener forces every page scroll through the main thread.
+    window.addEventListener('wheel', onDragWheel, { passive: false, capture: true });
     moved = false;
     startX = event.clientX;
     startScroll = ul.scrollLeft;
@@ -85,15 +95,6 @@ function wireMergedScroll() {
     ul.classList.add('is-dragging');
     ul.scrollLeft = startScroll - dx;
   }, { passive: true });
-  // While a drag is active the page must not scroll — scrolling slides the
-  // header away mid-drag and auto-hide swallows it. Wheel input during the
-  // drag goes into the strip horizontally instead.
-  window.addEventListener('wheel', (event) => {
-    if (!dragging) return;
-    event.preventDefault();
-    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-    ul.scrollLeft += delta;
-  }, { passive: false, capture: true });
   // Hovering the strip: wheel moves it horizontally, always. Even at either
   // end the event is swallowed — the user explicitly wants the page to stay
   // put whenever the cursor is over the strip.
@@ -107,6 +108,7 @@ function wireMergedScroll() {
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
+    window.removeEventListener('wheel', onDragWheel, { capture: true });
     ul.classList.remove('is-dragging');
     if (moved) lastDragEnd = Date.now();
     moved = false;

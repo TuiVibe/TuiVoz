@@ -300,3 +300,8 @@ Triệu chứng: post nhúng `[IMG]https://cdnphoto.dantri.com.vn/...` hiển th
 - Cùng thuộc tính cho `ui/lightbox.js` `.lb-image` (element mới tạo nên không thừa hưởng attribute ảnh gốc), thumbnail đính kèm `ui/post.js` `attachmentsBlockHtml`, và preview ảnh trong editor `lib/editorCodec.js`.
 - Verify: mở `http://127.0.0.1:3111/...` (referer bị chặn y như Vercel) → ảnh 1920×1280 load, request không còn header `Referer`, lightbox mở đúng ảnh full. `/api/image-download` vốn không gửi Referer nên nhánh proxy đã đúng sẵn.
 - Bump `sw.js` `tv-static-v42`→`v43` (bắt buộc vì `lib/`, `ui/` nằm trong CACHEABLE).
+
+### §7.14 Cuộn bằng chuột/trackpad khựng khi trang đang bận
+Triệu chứng: cuộn thread không mượt, rõ hơn khi ảnh/avatar đang tải. Nguyên nhân: `ui/chrome.js` `wireMergedScroll` gắn `window` `wheel` `{passive:false}` thường trực (mergeShortcuts mặc định BẬT) → Chrome không cuộn trên compositor được, mọi lần lăn chuột phải chờ main thread.
+- Fix: `onDragWheel` chỉ gắn lúc `mousedown` trên strip, gỡ trong `endDrag`. Đo (main thread bận 60ms/100ms): độ trễ ack wheel tối đa 140ms → 53–70ms; lúc rảnh window không còn wheel listener chặn.
+- Gotcha: đừng gắn listener `wheel`/`touchmove` non-passive lên `window`/`document` thường trực; gắn theo phiên tương tác. Bump `tv-static-v43`→`v44`.
