@@ -308,16 +308,16 @@ Triệu chứng: bấm thread A rồi B ngay; API của A về sau → `app.inne
 ### §7.14 Cuộn bằng chuột/trackpad khựng khi trang đang bận
 Triệu chứng: cuộn thread không mượt, rõ hơn khi ảnh/avatar đang tải. Nguyên nhân: `ui/chrome.js` `wireMergedScroll` gắn `window` `wheel` `{passive:false}` thường trực (mergeShortcuts mặc định BẬT) → Chrome không cuộn trên compositor được, mọi lần lăn chuột phải chờ main thread.
 - Fix: `onDragWheel` chỉ gắn lúc `mousedown` trên strip, gỡ trong `endDrag`. Đo (main thread bận 60ms/100ms): độ trễ ack wheel tối đa 140ms → 53–70ms; lúc rảnh window không còn wheel listener chặn.
-- Gotcha: đừng gắn listener `wheel`/`touchmove` non-passive lên `window`/`document` thường trực; gắn theo phiên tương tác. Bump `tv-static-v43`→`v44`.
+- Gotcha: đừng gắn listener `wheel`/`touchmove` non-passive lên `window`/`document` thường trực; gắn theo phiên tương tác. Bump `tv-static-v44`→`v45`.
 
 ### §7.15 Header bật ra thụt vào khi đọc → cảm giác cuộn "không thoải mái"
 Triệu chứng: đọc bằng trackpad/con lăn, mỗi cú đẩy ngược ~8px làm header trượt ra rồi ẩn lại (đo: 6 lần/4 giây).
 - `ui/chromeAutoHide.js`: ngưỡng bất đối xứng — `HIDE_THRESHOLD` 8px (xuống), `REVEAL_THRESHOLD` 60px (lên, tích luỹ từ `lastY`).
-- Gotcha: `infiniteScroll.js` vẫn giữ `REVEAL_THRESHOLD` 8px riêng cho nút dừng cuộn. Bump `tv-static-v43`→`v44`.
+- Gotcha: `infiniteScroll.js` vẫn giữ `REVEAL_THRESHOLD` 8px riêng cho nút dừng cuộn. Bump `tv-static-v44`→`v45`.
 
 ### §7.16 Trắng trang / chạy bản cũ sau deploy (mục 12 + HTTP cache)
 Triệu chứng: lần mở đầu sau deploy trắng trang `does not provide an export named …`; hoặc vẫn chạy code cũ tới 1 giờ dù đã bump `CACHE`.
 - Nguyên nhân: `CACHEABLE` chỉ gồm `css|icons|lib|ui|views|fonts` → `core/`, `filters/`, `app.js`, `api.js` lấy mới từ mạng còn `lib/ui/views` cũ từ cache → trộn phiên bản. Thêm `vercel.json` `/assets/*` `max-age=3600` → HTTP cache trình duyệt giữ file cũ, bump SW không xoá được.
 - Fix: `sw.js` `CACHEABLE = /\/assets\//`, miss fetch `cache:'no-cache'`; `app.js` `controllerchange` → `core/nav.js` `reloadOnNextNav()`; `navigate()`/popstate gọi `reloadIfPending()` → tải lại ở lần chuyển trang kế tiếp, không cắt ngang lúc đang soạn (bỏ qua lần cài SW đầu, khi chưa có controller); `vercel.json` `/assets` (trừ fonts) → `public, max-age=0, must-revalidate` (304 qua ETag).
 - Verify: deploy giả (export mới ở `ui/title.js` dùng trong `core/router.js`): bản cũ trắng trang + SyntaxError; bản mới hiện bản cũ nhất quán, không tự reload khi đang đứng yên; bấm sang trang khác → tải lại → bản mới, 0 lỗi.
-- Gotcha: lần chuyển v43→v44 chưa có listener reload (code cũ) — chỉ lần deploy sau mới tự reload. Trong lúc chờ chuyển trang, `import()` lười lần đầu (`lib/push.js`, `lib/bannedUsers.js`) có thể lấy bản mới — hiếm, chấp nhận. Fonts vẫn `immutable` 1 năm: đổi nội dung font phải đổi tên file. Bump `tv-static-v43`→`v44`.
+- Gotcha: lần chuyển v44→v45 chưa có listener reload (code cũ) — chỉ lần deploy sau mới tự reload. Trong lúc chờ chuyển trang, `import()` lười lần đầu (`lib/push.js`, `lib/bannedUsers.js`) có thể lấy bản mới — hiếm, chấp nhận. Fonts vẫn `immutable` 1 năm: đổi nội dung font phải đổi tên file. Bump `tv-static-v44`→`v45`.
