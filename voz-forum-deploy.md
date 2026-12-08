@@ -7,7 +7,7 @@
 - **Upstream**: voz.vn API + HTML scrape (`/p/:id/reactions`), data.voz.vn (avatar, Range), api.imgur.com, pik.vn/api/upload, v.douyin.com, Flickr oEmbed.
 - **Comments**: mọi file JS/CSS/HTML mở đầu bằng 1 dòng kdoc mô tả file (`/** … */` / `/* … */` / `<!-- … -->`; userscript đặt sau khối `==UserScript==`); mọi comment trong code đều 1 dòng ngắn (~≤10 từ) chỉ giữ "why"/gotcha, comment nói-lại-code bị xoá, divider `// foo` / `/* foo */`.
 - **Verify**: `node --check` từng file JS/MJS
-- **⚠️ BẮT BUỘC khi đổi file trong `public/assets/`** (JS/CSS/font/ảnh — đúng pattern `CACHEABLE` trong `sw.js`): bump `CACHE` version trong `public/sw.js` (`tv-static-vN` → `vN+1`) trước khi deploy. SW cache-first và chỉ dọn cache cũ khi activate version mới — quên bump = user giữ asset cũ tới tận 30+ ngày (đây chính là nguồn bug "deploy rồi mà không thấy đổi gì"). SW cache **mọi** file `/assets/` (cache-first, miss → `fetch` `cache:'no-cache'`); `app.js` reload 1 lần khi `controllerchange` (SW mới tiếp quản) để code đang chạy khớp cache mới (§7.16). File ngoài `/assets/` (sw.js, index.html, userscript) không bị cache nên không cần bump.
+- **⚠️ BẮT BUỘC khi đổi file trong `public/assets/`** (JS/CSS/font/ảnh — đúng pattern `CACHEABLE` trong `sw.js`): bump `CACHE` version trong `public/sw.js` (`tv-static-vN` → `vN+1`) trước khi deploy. SW cache-first và chỉ dọn cache cũ khi activate version mới — quên bump = user giữ asset cũ tới tận 30+ ngày (đây chính là nguồn bug "deploy rồi mà không thấy đổi gì"). SW cache **mọi** file `/assets/` (cache-first, miss → `fetch` `cache:'no-cache'`); `app.js` khi `controllerchange` (SW mới tiếp quản) gọi `reloadOnNextNav()` → lần chuyển trang kế tiếp (`navigate`/popstate) tải lại trang để code khớp cache mới (§7.16). File ngoài `/assets/` (sw.js, index.html, userscript) không bị cache nên không cần bump.
 
 ## Cấu trúc thư mục
 
@@ -57,7 +57,7 @@ TuiVoz/
 |---|---|
 | `dom.js` | Handle DOM gốc + `state` toàn cục (`me`, `loggedIn`, `reactions`, `activeNav`, `breadcrumbs`); `newNav`/`navToken` chống render trễ (§7.13). |
 | `router.js` | History router: tách `page-N`, dispatch view, redirect `/p/:id` và `/t/:id/unread`, `?post=<id>` → `/t/<slug>.<id>/page-N/#post-<id>` (`postLocation`, §7.1). Views lazy `await import()` trừ forum/thread (§7.6). Mỗi lần route gọi `newNav()` (§7.13). |
-| `nav.js` | `navigate()` không reload; lưu/khôi phục scroll per history entry; `keepCurrentScroll`/`keepScroll` cho anchor. |
+| `nav.js` | `navigate()` không reload (trừ khi SW mới vừa tiếp quản — `reloadOnNextNav`, §7.16); lưu/khôi phục scroll per history entry; `keepCurrentScroll`/`keepScroll` cho anchor. |
 | `paths.js` | Path chuẩn SEO: `threadPath`, `forumPath`, `userPath`, `dmPath`, `withPage`, `postPage`/`postPath` → `/t/<slug>.<id>/page-N/#post-<id>`. |
 | `icons.js` | SVG icon inline dạng hàm. |
 | `utils.js` | `esc`, `num` (K/M), `timeAgo`, `fullDate`, `postDate`, `joinDate`. |
@@ -318,6 +318,6 @@ Triệu chứng: đọc bằng trackpad/con lăn, mỗi cú đẩy ngược ~8px
 ### §7.16 Trắng trang / chạy bản cũ sau deploy (mục 12 + HTTP cache)
 Triệu chứng: lần mở đầu sau deploy trắng trang `does not provide an export named …`; hoặc vẫn chạy code cũ tới 1 giờ dù đã bump `CACHE`.
 - Nguyên nhân: `CACHEABLE` chỉ gồm `css|icons|lib|ui|views|fonts` → `core/`, `filters/`, `app.js`, `api.js` lấy mới từ mạng còn `lib/ui/views` cũ từ cache → trộn phiên bản. Thêm `vercel.json` `/assets/*` `max-age=3600` → HTTP cache trình duyệt giữ file cũ, bump SW không xoá được.
-- Fix: `sw.js` `CACHEABLE = /\/assets\//`, miss fetch `cache:'no-cache'`; `app.js` `controllerchange` → `location.reload()` (bỏ qua lần cài SW đầu, khi chưa có controller); `vercel.json` `/assets` (trừ fonts) → `public, max-age=0, must-revalidate` (304 qua ETag).
-- Verify: deploy giả (export mới ở `ui/title.js` dùng trong `core/router.js`): bản cũ trắng trang + SyntaxError; bản mới hiện bản cũ nhất quán → tự reload → bản mới, 0 lỗi.
-- Gotcha: lần chuyển v43→v44 chưa có listener reload (code cũ) — chỉ lần deploy sau mới tự reload. Fonts vẫn `immutable` 1 năm: đổi nội dung font phải đổi tên file. Bump `tv-static-v43`→`v44`.
+- Fix: `sw.js` `CACHEABLE = /\/assets\//`, miss fetch `cache:'no-cache'`; `app.js` `controllerchange` → `core/nav.js` `reloadOnNextNav()`; `navigate()`/popstate gọi `reloadIfPending()` → tải lại ở lần chuyển trang kế tiếp, không cắt ngang lúc đang soạn (bỏ qua lần cài SW đầu, khi chưa có controller); `vercel.json` `/assets` (trừ fonts) → `public, max-age=0, must-revalidate` (304 qua ETag).
+- Verify: deploy giả (export mới ở `ui/title.js` dùng trong `core/router.js`): bản cũ trắng trang + SyntaxError; bản mới hiện bản cũ nhất quán, không tự reload khi đang đứng yên; bấm sang trang khác → tải lại → bản mới, 0 lỗi.
+- Gotcha: lần chuyển v43→v44 chưa có listener reload (code cũ) — chỉ lần deploy sau mới tự reload. Trong lúc chờ chuyển trang, `import()` lười lần đầu (`lib/push.js`, `lib/bannedUsers.js`) có thể lấy bản mới — hiếm, chấp nhận. Fonts vẫn `immutable` 1 năm: đổi nội dung font phải đổi tên file. Bump `tv-static-v43`→`v44`.

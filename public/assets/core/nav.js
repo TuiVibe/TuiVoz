@@ -8,6 +8,15 @@ let routeHandler = () => {};
 let keepScroll = false;
 // Set when a nested navigate already placed the scroll.
 let placedByNestedNavigate = false;
+// New SW took over; the next page change loads fresh instead of interrupting a draft now.
+let reloadPending = false;
+export const reloadOnNextNav = () => { reloadPending = true; };
+// URL is already updated by the caller, so a reload lands on the new page.
+export function reloadIfPending() {
+  if (!reloadPending) return false;
+  location.reload();
+  return true;
+}
 
 // Scroll per history entry, keyed by a stamp in history.state (URLs aren't unique).
 const scrollPositions = new Map();
@@ -64,6 +73,7 @@ export function navigate(path, { replace = false } = {}) {
   if (replace) history.replaceState({ ...(history.state || {}) }, '', path);
   else history.pushState({}, '', path);
   stampKey(true);
+  if (reloadIfPending()) return Promise.resolve();
   // Reset scroll only after the view is in the DOM (pre-paint microtask).
   return Promise.resolve(routeHandler()).finally(() => {
     if (keepScroll) {
