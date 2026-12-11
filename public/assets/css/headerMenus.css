@@ -16,8 +16,13 @@
 .menu-footer { display: block; padding: 10px 12px; text-align: center; background: var(--content-bg-alt); border-top: 1px solid var(--border); }
 .menu-empty { padding: 16px; }
 .menu-preview { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.menu-preview > div { min-width: 0; overflow-wrap: anywhere; }
+.menu-preview > div { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .menu-preview.is-unread { background: var(--unread-bg-strong); }
+.menu-alert-toggle { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--dimmed); cursor: pointer; }
+.menu-alert-toggle:hover { background: var(--surface-hover); color: var(--link); }
+.menu-alert-toggle:focus-visible { outline: 2px solid var(--focus-ring-warm); outline-offset: 1px; }
+.menu-alert-toggle svg { width: 16px; height: 16px; }
+.menu-alert-toggle[disabled] { opacity: 0.4; cursor: default; }
 .p-header-account .menu-preview .avatar { width: 36px; height: 36px; flex: 0 0 36px; }
 .account-menu { width: 220px; }
 .account-menu > a { display: block; padding: 10px 12px; }

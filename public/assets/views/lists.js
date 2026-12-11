@@ -52,7 +52,7 @@ export async function viewAlerts(page) {
       if (!link) return;
       api.markAlertRead(Number(link.dataset.alert)).catch(() => {});
       link.closest('.alert-row')?.classList.remove('is-unread');
-      // Badge counts unviewed alerts; throttled refresh would lag ~30s.
+      // Badge counts unread alerts; throttled refresh would lag ~30s.
       refreshUnreadCounts(true);
     });
   } catch (err) {

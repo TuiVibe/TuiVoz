@@ -109,7 +109,7 @@ TuiVoz/
 | `lightbox.js` | Overlay xem ảnh: capture-click trên `.message-userContent`, gallery DOM order, nút zoom `−`/`+` (×1.5, max ×6), wheel/double-click/drag-pan; **chỉ đóng bằng ✕/Esc**. |
 | `threadRow.js` | Row chủ đề/kết quả; `threadRow`/`postRow`/`member*Row` nhận `perPage` + `extraClass`/`extraStyle` + link qua `postPath`. |
 | `inlineEdit.js`, `reactions.js`, `postNumberPopup.js`, `memberTooltip.js`, `threadModeration.js`, `imageResizer.js`, `titleHold.js` | Sửa tại chỗ; reaction bar + strip người thả (strip chỉ render khi `reactorNames` bật; tắt → bấm `.reaction-count` trên nút reaction mở modal `.modal--reactors` list đầy đủ giống voz, listener capture-phase chạy trước react handler — avatar scrape từ `img.avatar` trong HTML `/p/:id/reactions`, `data-member-id` wire `memberTooltip` hover/tap; click tên trong modal đóng modal + đi tới profile); popup permalink #post; hover card member; mod tools; overlay kéo-resize ảnh trong editor; nhấn giữ tiêu đề. |
-| `forumNodes.js`, `headerMenus.js`, `unreadCounts.js`, `chrome.js`, `chromeAutoHide.js`, `infiniteScroll.js`, `pagination.js`, `theme.js`, `modal.js`, `feedback.js`, `title.js`, `session.js`, `alertMarkup.js` | Cây node; dropdown header; badge đỏ; header/breadcrumb/menu + nav shortcuts; auto-hide khi cuộn (ẩn khi xuống ≥8px, hiện khi kéo lên ≥60px — §7.15); infinite scroll 3 chế độ; phân trang + `wirePageJump`/`updatePager` + phím ←/→ sang trang (§7.17); theme/scale biến CSS; modal/toast/errorBox; `document.title`; `loadSession`/`requireLogin`; markup thông báo. |
+| `forumNodes.js`, `headerMenus.js`, `unreadCounts.js`, `chrome.js`, `chromeAutoHide.js`, `infiniteScroll.js`, `pagination.js`, `theme.js`, `modal.js`, `feedback.js`, `title.js`, `session.js`, `alertMarkup.js` | Cây node; dropdown header (mỗi thông báo có toggle đọc/chưa đọc — §7.18); badge đỏ (đếm thông báo unread); header/breadcrumb/menu + nav shortcuts; auto-hide khi cuộn (ẩn khi xuống ≥8px, hiện khi kéo lên ≥60px — §7.15); infinite scroll 3 chế độ; phân trang + `wirePageJump`/`updatePager` + phím ←/→ sang trang (§7.17); theme/scale biến CSS; modal/toast/errorBox; `document.title`; `loadSession`/`requireLogin`; markup thông báo. |
 
 ### `views/`
 
@@ -325,3 +325,9 @@ Triệu chứng: lần mở đầu sau deploy trắng trang `does not provide an
 ### §7.17 Phím ←/→ để sang trang trước/sau
 - `ui/pagination.js`: listener `keydown` trên `window` (chạy sau listener của `document` → lightbox/tab settings xử lý trước) bấm link `[data-page-dir=prev|next]` của pager cuối trong `#app` qua `navigate()`.
 - Bỏ qua khi có modifier, đang gõ (input/textarea/select/contenteditable), `defaultPrevented`, hoặc đang mở `[aria-modal="true"]`. Bump `tv-static-v45`→`v46`.
+
+### §7.18 Chuông thông báo tự đánh dấu tất cả đã đọc
+Triệu chứng: mở rồi đóng dropdown chuông là mọi thông báo mất highlight (như đã đọc hết); bấm 1 thông báo chưa đọc thì các thông báo khác cũng "đọc" theo; không có cách đánh dấu đọc/chưa đọc từng cái.
+- Nguyên nhân: `ui/headerMenus.js` mở menu gọi `markAlertsViewed()` (set `view_date` cho tất cả) trong khi row tô unread theo `!item.view_date`; badge (`unreadCounts.js`) cũng đếm `unviewed` — nên lần mở sau thấy "đã đọc".
+- Fix: bỏ auto mark-all; row tô unread theo `read_date`; mỗi row có nút toggle gọi `POST /alerts/{id}/mark` với `read`/`unread`; click link chỉ mark đúng alert đó; badge chuyển sang `/alerts/?unread=true` (`api.unreadAlerts`); xoá `markAlertsViewed`/`unviewedAlerts` khỏi `api.js`.
+- Gotcha: XF có 2 cờ — `view_date` (unviewed, badge voz gốc) vs `read_date` (read/unread); đừng trộn. Mount toggle là `<button>`, phải `stopPropagation` để click không đóng menu. Bump `tv-static-v46`→`v47`.
