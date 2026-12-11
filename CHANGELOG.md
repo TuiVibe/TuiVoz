@@ -7,7 +7,7 @@ Cách phát hành: thêm mục `## [x.y.z] - YYYY-MM-DD` ở đầu file, đổi
 ## [1.4.8] - 2026-12-11
 
 ### Tính năng
-- Mỗi thông báo trong menu chuông có nút đánh dấu đã đọc / chưa đọc riêng (§7.18).
+- Mỗi thông báo trong menu chuông có nút đánh dấu đã đọc / chưa đọc riêng; thông báo chưa đọc được xếp lên trước các thông báo đã đọc, mỗi nhóm vẫn theo thời gian (§7.18).
 
 ### Sửa lỗi
 - Mở/đóng menu chuông không còn tự đánh dấu tất cả thông báo là đã đọc; bấm vào một thông báo chỉ đánh dấu đúng thông báo đó (§7.18).

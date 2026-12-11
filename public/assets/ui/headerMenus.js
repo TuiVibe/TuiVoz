@@ -32,12 +32,25 @@ async function toggleAlertRead(button) {
     await api.markAlertRead(Number(row.dataset.alertId), markRead);
     row.classList.toggle('is-unread', !markRead);
     setAlertToggleState(button, !markRead);
+    reorderAlertRows(row.parentElement);
   } catch {
     // Keep the old state so the user can retry.
   } finally {
     button.disabled = false;
     refreshUnreadCounts(true);
   }
+}
+
+// Unread first, time order kept within each group (matches the server order).
+const sortAlerts = (items) => [...items].sort((a, b) =>
+  Number(!!a.read_date) - Number(!!b.read_date) || (b.event_date || 0) - (a.event_date || 0));
+
+function reorderAlertRows(body) {
+  const rows = [...body.querySelectorAll('.menu-preview[data-alert-id]')];
+  rows.sort((a, b) =>
+    (a.classList.contains('is-unread') ? 0 : 1) - (b.classList.contains('is-unread') ? 0 : 1)
+    || Number(b.dataset.eventDate) - Number(a.dataset.eventDate));
+  for (const row of rows) body.append(row);
 }
 
 export function closeHeaderMenus() {
@@ -91,7 +104,7 @@ export function wireHeaderMenus() {
       const res = await (kind === 'dm' ? api.conversations() : api.alerts());
       if (!body.isConnected) return;
       const items = (kind === 'dm' ? res.conversations : res.alerts) || [];
-      const visibleItems = items.slice(0, 6);
+      const visibleItems = (kind === 'alerts' ? sortAlerts(items) : items).slice(0, 6);
       body.innerHTML = (await Promise.all(visibleItems.map(async (item) => {
         const user = item.Starter || item.User || { user_id: item.user_id, username: item.username };
         const alertHref = item.content_type === 'post' && item.content_id
@@ -101,7 +114,7 @@ export function wireHeaderMenus() {
           ? `<a href="${dmPath(item)}">${esc(item.title)}</a>`
           : `<a data-alert-link href="${alertHref}">${await alertTextMarkup(item)}</a>`;
         const unread = kind === 'dm' ? item.is_unread : !item.read_date;
-        const rowAttrs = kind === 'dm' ? '' : ` data-alert-id="${item.alert_id}"`;
+        const rowAttrs = kind === 'dm' ? '' : ` data-alert-id="${item.alert_id}" data-event-date="${Number(item.event_date) || 0}"`;
         const readToggleHtml = kind === 'dm' ? '' : alertToggleMarkup(item.alert_id, !!unread);
         return `<div class="menu-preview${unread ? ' is-unread' : ''}"${rowAttrs}><a class="avatar" href="${userPath(user)}">${avatarMarkup(user, 's')}</a><div>${title}<div class="u-dimmed u-smaller">${esc(user.username || '')} · ${timeAgo(item.last_message_date || item.event_date)}</div></div>${readToggleHtml}</div>`;
       }))).join('') || '<div class="menu-empty">Chưa có mục nào.</div>';
