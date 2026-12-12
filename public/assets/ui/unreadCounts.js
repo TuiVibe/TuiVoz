@@ -19,7 +19,7 @@ export async function refreshUnreadCounts(force = false) {
   if (!force && Date.now() - lastRefresh < MIN_REFRESH_INTERVAL) return;
   if (!state.loggedIn || !state.me) return;
   const userId = state.me.user_id;
-  pending = Promise.allSettled([api.unreadConversations(), api.unviewedAlerts()]).then((results) => {
+  pending = Promise.allSettled([api.unreadConversations(), api.unreadAlerts()]).then((results) => {
     lastRefresh = Date.now();
     if (!state.loggedIn || state.me?.user_id !== userId) return;
     for (const [index, kind] of ['dm', 'alerts'].entries()) {
