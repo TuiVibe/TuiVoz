@@ -50,6 +50,7 @@ export const emptySettings = () => ({
   pushEnabled: false,
   reactorNames: REACTOR_NAMES_DEFAULT,
   proxyImages: PROXY_IMAGES_DEFAULT,
+  imageOptimize: IMAGE_OPTIMIZE_DEFAULT,
   autoHideChrome: AUTO_HIDE_CHROME_DEFAULT,
   mergeShortcuts: MERGE_SHORTCUTS_DEFAULT,
   anonMode: ANON_DEFAULT,
@@ -150,6 +151,9 @@ export const REACTOR_NAMES_DEFAULT = false;
 // counts against the (free-tier-limited) Vercel bandwidth — off by default.
 export const PROXY_IMAGES_DEFAULT = false;
 
+// Cap post images at 500px and group consecutive ones in a 2-column grid.
+export const IMAGE_OPTIMIZE_DEFAULT = false;
+
 // Header + nav slide away on scroll-down like mobile voz; some readers want
 // them pinned. On (default) keeps the voz behavior.
 export const AUTO_HIDE_CHROME_DEFAULT = true;
@@ -249,6 +253,7 @@ export function normalizeSettings(raw) {
   out.pushEnabled = raw?.pushEnabled === true;
   out.reactorNames = raw?.reactorNames === true;
   out.proxyImages = raw?.proxyImages === true;
+  out.imageOptimize = raw?.imageOptimize === true;
   out.autoHideChrome = raw?.autoHideChrome !== false; // default-on
   out.mergeShortcuts = raw?.mergeShortcuts !== false; // default-on
   out.anonMode = ANON_MODES.includes(raw?.anonMode) ? raw.anonMode : ANON_DEFAULT;
@@ -364,6 +369,16 @@ export function setProxyImages(enabled) {
 
 export function getProxyImages() {
   return loadSettings().proxyImages === true;
+}
+
+export function setImageOptimize(enabled) {
+  const settings = loadSettings();
+  settings.imageOptimize = enabled === true;
+  return saveSettings(settings);
+}
+
+export function getImageOptimize() {
+  return loadSettings().imageOptimize === true;
 }
 
 export function setAutoHideChrome(enabled) {
@@ -527,6 +542,7 @@ export function exportSettingsJson({ albums = [], recent = [], filters = [] } = 
     vozSupport: settings.vozSupport,
     reactorNames: settings.reactorNames,
     proxyImages: settings.proxyImages,
+    imageOptimize: settings.imageOptimize,
     autoHideChrome: settings.autoHideChrome,
     mergeShortcuts: settings.mergeShortcuts,
     anonMode: settings.anonMode,

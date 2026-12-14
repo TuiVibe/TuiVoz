@@ -10,7 +10,7 @@ import {
   loadSettings, addShortcut, updateShortcut, removeShortcut, moveShortcut,
   exportSettingsJson, importSettingsJson, setInfiniteScroll, setDataSaving,
   SCROLL_MODES, SCROLL_LABELS,
-  setTheme, setFont, setFontScale, getFontScale, setImageDownload, setPostScreenshot, setStaticAvatars, setBannedUsers, setVozSupport, setPushEnabled, setReactorNames, setProxyImages, setAutoHideChrome, setMergeShortcuts, setAnonMode, setAnonMimic, setAnonHideReply,
+  setTheme, setFont, setFontScale, getFontScale, setImageDownload, setImageOptimize, setPostScreenshot, setStaticAvatars, setBannedUsers, setVozSupport, setPushEnabled, setReactorNames, setProxyImages, setAutoHideChrome, setMergeShortcuts, setAnonMode, setAnonMimic, setAnonHideReply,
   ANON_MODES, ANON_LABELS, ANON_HELP,
   BANNED_USER_MODES, BANNED_USERS_LABELS, BANNED_USERS_HELP,
   setFullNumbers, FULL_NUMBERS_MODES, FULL_NUMBERS_LABELS,
@@ -186,7 +186,7 @@ function tabsHtml(active) {
 }
 
 function settingsHtml(active = settingsTabFromHash()) {
-  const { navShortcuts, infiniteScroll, theme, font, postSize, uiSize, imageDownload, postScreenshot, staticAvatars, bannedUsers, fullNumbers, dataSaving, vozSupport, pushEnabled, reactorNames, proxyImages, autoHideChrome, mergeShortcuts, anonMode, anonMimic, anonHideReply } = loadSettings();
+  const { navShortcuts, infiniteScroll, theme, font, postSize, uiSize, imageDownload, imageOptimize, postScreenshot, staticAvatars, bannedUsers, fullNumbers, dataSaving, vozSupport, pushEnabled, reactorNames, proxyImages, autoHideChrome, mergeShortcuts, anonMode, anonMimic, anonHideReply } = loadSettings();
   const albums = getAlbums();
   return `<div class="block settings-block">
       <h1 class="block-header">Cài đặt</h1>
@@ -251,6 +251,13 @@ function settingsHtml(active = settingsTabFromHash()) {
             </label>
           </div>
           <h3 class="settings-subhead">Ảnh trong bài viết</h3>
+          <label class="settings-toggle" for="image-optimize">
+            <span class="settings-toggle-copy">
+              <span class="settings-toggle-name">Tối ưu ảnh trong bài viết</span>
+              <span class="option-card-desc">Giới hạn ảnh tối đa 500px và gom nhiều ảnh liền nhau thành lưới 2 cột để tránh ảnh quá lớn, tràn màn hình trên máy tính. Tắt để ảnh hiển thị rộng tối đa bằng cột nội dung và xếp dọc như cũ — phù hợp trên điện thoại. Mặc định tắt.</span>
+            </span>
+            <input type="checkbox" id="image-optimize"${imageOptimize ? ' checked' : ''}>
+          </label>
           <label class="settings-toggle" for="image-download">
             <span class="settings-toggle-copy">
               <span class="settings-toggle-name">Tải ảnh</span>
@@ -1026,6 +1033,11 @@ export function viewSettings() {
     const enabled = event.currentTarget.checked;
     setImageDownload(enabled);
     toast(`Tải ảnh: ${enabled ? 'Bật' : 'Tắt'}`);
+  });
+  document.getElementById('image-optimize')?.addEventListener('change', (event) => {
+    const enabled = event.currentTarget.checked;
+    setImageOptimize(enabled);
+    toast(`Tối ưu ảnh bài viết: ${enabled ? 'Bật' : 'Tắt'}`);
   });
   document.getElementById('post-screenshot')?.addEventListener('change', (event) => {
     const enabled = event.currentTarget.checked;

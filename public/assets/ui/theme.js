@@ -1,6 +1,6 @@
 /** Theme applier. */
 
-import { getTheme, getFont, getFontScale, getFullNumbers, FONT_STACKS, FONT_DEFAULT as DEFAULT_FONT_KEY } from '../lib/settings.js';
+import { getTheme, getFont, getFontScale, getFullNumbers, getImageOptimize, FONT_STACKS, FONT_DEFAULT as DEFAULT_FONT_KEY } from '../lib/settings.js';
 import { setFullNumbersMode } from '../core/utils.js';
 
 const FONT_HREF = '/assets/css/fonts.css';
@@ -65,6 +65,7 @@ export function applyAppearance() {
   applyTheme(getTheme());
   applyFont(getFont());
   applyFontScale(getFontScale());
+  document.documentElement.dataset.imageOptimize = getImageOptimize() ? 'on' : 'off';
   // utils reads the mode at render time; a real change re-renders via app.js.
   const mode = getFullNumbers();
   const changed = lastFullNumbers !== null && mode !== lastFullNumbers;

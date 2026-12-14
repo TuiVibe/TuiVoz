@@ -9,6 +9,7 @@ import { wireTheme } from './ui/theme.js';
 import { wireChromeAutoHide } from './ui/chromeAutoHide.js';
 import { wireImageFallbacks } from './lib/imageFallback.js';
 import { wireImageDownloads } from './lib/imageDownload.js';
+import { wireImageGrids } from './lib/imageGrid.js';
 import { wireStaticAvatars } from './lib/avatarStatic.js';
 import { wirePostScreenshots } from './lib/postScreenshot.js';
 import { wireAllQuoteExpansion } from './lib/quotes.js';
@@ -53,6 +54,7 @@ wireChromeAutoHide();
 // voz.vn unfurl favicons use data-onerror="hide-parent" for dead images.
 wireImageFallbacks();
 wireImageDownloads();
+wireImageGrids();
 wireStaticAvatars();
 wirePostScreenshots();
 wireAllQuoteExpansion();

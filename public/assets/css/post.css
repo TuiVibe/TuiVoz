@@ -462,8 +462,36 @@
   color: var(--dimmed);
 }
 .bbWrapper .bbCodeBlock-content { padding: 8px 10px; }
-.bbWrapper .bbImage { max-width: 100%; height: auto; }
+.bbWrapper .bbImage,
 .bbWrapper img:not(.smilie) { max-width: 100%; height: auto; }
+/* imageOptimize on: cap inline/attachment images at 500px; height auto keeps originals undistorted */
+html[data-image-optimize="on"] .bbWrapper .bbImage,
+html[data-image-optimize="on"] .bbWrapper img:not(.smilie) { max-width: min(500px, 100%); height: auto; }
+/* consecutive post images: 2-column masonry via lib/imageGrid.js (grid fallback) */
+.post-image-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+  justify-items: start;
+  max-width: 100%;
+  margin: 8px 0;
+}
+.post-image-grid > * { min-width: 0; max-width: 100%; margin: 0; }
+.bbWrapper .post-image-grid > * { margin: 0; }
+.post-image-grid img { display: block; max-width: 100%; height: auto; }
+.post-image-grid.is-masonry { display: block; position: relative; }
+.post-image-grid.is-masonry > *,
+.post-image-grid.is-masonry > img { position: absolute; max-width: calc((100% - 6px) / 2); margin: 0; }
+/* grid images follow their cell/column; cap 500px above is for standalone images only */
+html[data-image-optimize="on"] .bbWrapper .post-image-grid img { max-width: 100%; }
+html[data-image-optimize="on"] .bbWrapper .post-image-grid.is-masonry > *,
+html[data-image-optimize="on"] .bbWrapper .post-image-grid.is-masonry > img { max-width: calc((100% - 6px) / 2); }
+/* toggled off in-session: flatten any existing grid back to stacked images */
+html[data-image-optimize="off"] .post-image-grid,
+html[data-image-optimize="off"] .post-image-grid.is-masonry { display: block; position: static; height: auto !important; }
+html[data-image-optimize="off"] .post-image-grid > *,
+html[data-image-optimize="off"] .post-image-grid.is-masonry > * { display: block; position: static; left: auto; top: auto; max-width: 100%; margin: 0 0 8px; }
 .bbWrapper .smilie { vertical-align: middle; }
 .bbWrapper .username { color: var(--link); font-weight: var(--fw-bold); }
 

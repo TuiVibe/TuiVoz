@@ -251,7 +251,7 @@ function aboutTabHtml(user) {
     <div class="block-body block-body--pad">
       ${user.about ? `<div class="profile-section"><h3>Giới thiệu</h3><div class="bbWrapper">${sanitizeHtml(user.about)}</div></div>` : ''}
       ${contact.length ? `<div class="profile-section"><h3>Liên hệ</h3><dl class="pairs pairs--columns">${contact.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl></div>` : ''}
-      ${user.signature ? `<div class="profile-section"><h3>Chữ ký</h3><div class="bbWrapper">${sanitizeHtml(signatureHtml(user.signature))}</div></div>` : ''}
+      ${user.signature ? `<div class="profile-section"><h3>Chữ ký</h3><div class="bbWrapper">${sanitizeHtml(signatureHtml(user.signature), null, { groupImages: false })}</div></div>` : ''}
       ${!user.about && !contact.length && !user.signature ? '<div class="empty">Thành viên này chưa điền thông tin giới thiệu.</div>' : ''}
     </div>`;
 }

@@ -106,7 +106,7 @@ function messageHtml(msg, conversation, page, { id = '', extraClass = '', extraS
                 <article class="message-body bbWrapper">${sanitizeHtml(msg.message_parsed || esc(msg.message), msg.message)}</article>
                 ${attachmentsBlockHtml(msg)}
               </div>
-              ${user.signature ? `<div class="message-signature bbWrapper is-collapsed">${sanitizeHtml(signatureHtml(user.signature))}</div><button type="button" class="signature-toggle" hidden aria-expanded="false">Xem thêm</button>` : ''}
+              ${user.signature ? `<div class="message-signature bbWrapper is-collapsed">${sanitizeHtml(signatureHtml(user.signature), null, { groupImages: false })}</div><button type="button" class="signature-toggle" hidden aria-expanded="false">Xem thêm</button>` : ''}
               <footer class="message-footer">
                 <div class="message-actionBar actionBar">
                   <div class="actionBar-set actionBar-set--left">${ownerActions}</div>
@@ -181,7 +181,7 @@ export function postHtml(post, thread, page, kind = 'thread', { id = '', extraCl
                 <article class="message-body bbWrapper">${sanitizeHtml(post.message_parsed || esc(post.message), post.message)}</article>
                 ${attachmentsBlockHtml(post)}
               </div>
-              ${user.signature ? `<div class="message-signature bbWrapper is-collapsed">${sanitizeHtml(signatureHtml(user.signature))}</div><button type="button" class="signature-toggle" hidden aria-expanded="false">Xem thêm</button>` : ''}
+              ${user.signature ? `<div class="message-signature bbWrapper is-collapsed">${sanitizeHtml(signatureHtml(user.signature), null, { groupImages: false })}</div><button type="button" class="signature-toggle" hidden aria-expanded="false">Xem thêm</button>` : ''}
               <footer class="message-footer">
                 <div class="message-actionBar actionBar">
                   <div class="actionBar-set actionBar-set--left">

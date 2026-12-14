@@ -6,10 +6,10 @@ import { restoreQuoteLinks } from './quotes.js';
 import { restoreSpoilers } from './spoilers.js';
 import { rewriteVozLinks } from './postLinks.js';
 import { getAttachment, attachmentViewUrl, attachmentViewUrlForId } from './attachments.js';
-import { getProxyImages } from './settings.js';
+import { getProxyImages, getImageOptimize } from './settings.js';
 
 // Sanitize server HTML; image sizes re-applied from raw BBCode.
-export function sanitizeHtml(html, bbcode) {
+export function sanitizeHtml(html, bbcode, { groupImages = true } = {}) {
   const doc = new DOMParser().parseFromString(`<div id="root">${html || ''}</div>`, 'text/html');
   const root = doc.getElementById('root');
   restoreSpoilers(root, bbcode);
@@ -33,6 +33,7 @@ export function sanitizeHtml(html, bbcode) {
   restoreMedia(root);
   rewriteAttachmentImages(root);
   prepareImages(root, bbcode);
+  if (groupImages && getImageOptimize()) groupPostImages(root);
   proxyRemoteImages(root);
   renderSmilies(root);
   return root.innerHTML;
@@ -107,6 +108,90 @@ function rewriteAttachmentImages(root) {
 }
 
 // Lazy/size every image; blank Referer so hotlink guards don't 403.
+// Consecutive standalone images get a shared 2-column grid.
+function isPostImage(img) {
+  if (img.classList.contains('smilie') || img.hasAttribute('data-smilie')) return false;
+  if (img.classList.contains('bbCodeBlockUnfurl-image') || img.classList.contains('bbCodeBlockUnfurl-icon')) return false;
+  return !img.closest('.bbCodeBlock--unfurl, .media-embed');
+}
+
+function imageBlockNode(node) {
+  if (node.nodeType !== 1) return null;
+  // oEmbed image embeds (Flickr now, future providers) behave like pictures.
+  if (node.classList.contains('media-embed--oembed')
+    || (node.hasAttribute('data-media-site-id') && node.dataset.mediaSiteId.toLowerCase() === 'flickr')) return node;
+  if (node.matches('.bbCodeBlock--unfurl, .media-embed, blockquote')) return null;
+  if (node.tagName === 'IMG') return isPostImage(node) ? node : null;
+  if (!['A', 'P', 'DIV', 'SPAN', 'PICTURE'].includes(node.tagName)) return null;
+  let count = 0;
+  for (const child of node.childNodes) {
+    if (child.nodeType === 3) {
+      if (child.textContent.trim()) return null;
+      continue;
+    }
+    if (child.nodeType === 8) continue;
+    if (child.nodeType !== 1) return null;
+    if (child.tagName === 'IMG') {
+      if (!isPostImage(child)) return null;
+      count += 1;
+    } else if (child.tagName === 'SOURCE' && node.tagName === 'PICTURE') {
+      continue;
+    } else if (imageBlockNode(child)) {
+      count += 1;
+    } else {
+      return null;
+    }
+  }
+  return count === 1 ? node : null;
+}
+
+function isImageSeparator(node) {
+  if (node.nodeType === 3) return !node.textContent.trim();
+  if (node.nodeType === 8) return true;
+  return node.nodeType === 1 && node.tagName === 'BR';
+}
+
+function groupChildren(container) {
+  const doc = container.ownerDocument;
+  let run = [];
+  let inner = [];
+  let pending = [];
+  const flush = () => {
+    if (run.length >= 2) {
+      const grid = doc.createElement('div');
+      grid.className = 'post-image-grid';
+      run[0].before(grid);
+      for (const sep of inner) sep.remove();
+      for (const node of run) grid.append(node);
+    }
+    run = [];
+    inner = [];
+    pending = [];
+  };
+  for (const node of [...container.childNodes]) {
+    if (isImageSeparator(node)) {
+      if (run.length) pending.push(node);
+      continue;
+    }
+    if (imageBlockNode(node)) {
+      if (run.length) inner.push(...pending);
+      pending = [];
+      run.push(node);
+      continue;
+    }
+    flush();
+  }
+  flush();
+}
+
+// Quotes and spoilers wrap their content, so group their images too.
+function groupPostImages(root) {
+  groupChildren(root);
+  for (const nested of root.querySelectorAll('details.post-spoiler, blockquote.xfBb-quote')) {
+    groupChildren(nested);
+  }
+}
+
 function prepareImages(root, bbcode) {
   const sizes = parseBbcodeImageSizes(bbcode);
   for (const img of root.querySelectorAll('img')) {
