@@ -8,7 +8,7 @@ import { setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle } from '../ui/title.js';
 import { requireLogin } from '../ui/session.js';
 import { editorHtml, wireEditor, clearEditorDraft } from '../ui/editor.js';
-import { loading, errorBox, toast } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox, toast } from '../ui/feedback.js';
 
 export async function viewCompose(nodeId) {
   if (!requireLogin()) return;
@@ -53,5 +53,7 @@ export async function viewCompose(nodeId) {
     });
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }

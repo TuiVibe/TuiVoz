@@ -13,6 +13,8 @@ export function toast(message, isError = false) {
   }, 3200);
 }
 
+// Progress bar class lives on #app; views own it — finishLoading must pair
+// every loading() or direct view re-calls (reply fallback, DM reply) leak it.
 export function loading() {
   app.classList.add('is-loading');
 }

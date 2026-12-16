@@ -6,7 +6,7 @@ import { api, ApiError } from '../api.js';
 import { userPath } from '../core/paths.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle } from '../ui/title.js';
-import { loading, errorBox, toast } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox, toast } from '../ui/feedback.js';
 import { pagination, wirePageJump } from '../ui/pagination.js';
 import { avatarMarkup } from '../lib/avatar.js';
 import { userBadges } from '../lib/userBadges.js';
@@ -333,6 +333,9 @@ export async function viewUser(userId, params = new URLSearchParams(), tabSlug =
     }
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    // Wall-post submit re-calls viewUser directly, bypassing route().
+    finishLoading();
   }
 }
 
@@ -364,5 +367,7 @@ export async function viewProfilePost(postId, page = 1, anchorId = '') {
     if (anchorId) document.getElementById(anchorId)?.scrollIntoView({ block: 'start' });
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }

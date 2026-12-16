@@ -6,7 +6,7 @@ import { forumPath, searchForumPath, slugify, withPage } from '../core/paths.js'
 import { api } from '../api.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle, setBrandTitle } from '../ui/title.js';
-import { loading, errorBox } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox } from '../ui/feedback.js';
 import { pagination, wirePageJump, wireScrollArm, updatePager } from '../ui/pagination.js';
 import { wireThreadRowBans } from '../ui/threadRow.js';
 import { threadEntriesHtml } from '../filters/apply.js';
@@ -47,6 +47,8 @@ export async function viewHome() {
   } catch (err) {
     // Don't clobber the painted cached tree on background failure.
     if (!state.nodes && live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -108,6 +110,8 @@ export async function viewForum(nodeId, page) {
     });
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -179,6 +183,8 @@ export async function viewSearchForum(nodeId, page) {
     });
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -204,5 +210,7 @@ export async function viewNewThreads(page) {
     wirePageJump((p) => withPage('/new', p));
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }

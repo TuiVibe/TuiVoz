@@ -7,7 +7,7 @@ import { navigate, keepCurrentScroll } from '../core/nav.js';
 import { api } from '../api.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle } from '../ui/title.js';
-import { loading, errorBox, toast } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox, toast } from '../ui/feedback.js';
 import { pagination, wirePageJump } from '../ui/pagination.js';
 import { requireLogin } from '../ui/session.js';
 import { refreshUnreadCounts } from '../ui/unreadCounts.js';
@@ -74,6 +74,8 @@ export async function viewDmList(page) {
     wirePageJump((p) => withPage('/direct-messages', p));
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -172,6 +174,9 @@ export async function viewDm(conversationId, page) {
     if (location.hash.startsWith('#conversation-message-') && jumpToMessage(location.hash.slice(1))) keepCurrentScroll();
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    // Direct re-call from dm-reply submit bypasses route()'s finally.
+    finishLoading();
   }
 }
 

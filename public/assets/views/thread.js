@@ -10,7 +10,7 @@ import { displayUser, hideQuickReply } from '../lib/anon.js';
 import { api, ApiError } from '../api.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setThreadTitle } from '../ui/title.js';
-import { loading, errorBox, toast } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox, toast } from '../ui/feedback.js';
 import { pagination, wirePageJump, wireScrollArm, updatePager } from '../ui/pagination.js';
 import { postEntriesHtml } from '../filters/apply.js';
 import { wireThreadRowBans } from '../ui/threadRow.js';
@@ -277,6 +277,9 @@ export async function viewThread(threadId, page, focusPost) {
     }
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    // Direct re-calls (reply fallback, delete) bypass route()'s finally.
+    finishLoading();
   }
 }
 

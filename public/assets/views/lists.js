@@ -6,7 +6,7 @@ import { userPath, withPage } from '../core/paths.js';
 import { api } from '../api.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle } from '../ui/title.js';
-import { loading, errorBox } from '../ui/feedback.js';
+import { loading, finishLoading, errorBox } from '../ui/feedback.js';
 import { pagination, wirePageJump } from '../ui/pagination.js';
 import { refreshUnreadCounts } from '../ui/unreadCounts.js';
 import { requireLogin } from '../ui/session.js';
@@ -57,6 +57,8 @@ export async function viewAlerts(page) {
     });
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -91,6 +93,8 @@ export async function viewBookmarks(page) {
     wirePageJump((p) => withPage('/bookmarks', p));
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
 
@@ -119,5 +123,7 @@ export async function viewWatched(page) {
     wirePageJump((p) => withPage('/watched', p));
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }

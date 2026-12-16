@@ -6,7 +6,7 @@ import { navigate } from '../core/nav.js';
 import { api } from '../api.js';
 import { setActiveNav, setBreadcrumbs } from '../ui/chrome.js';
 import { setTitle } from '../ui/title.js';
-import { loading, errorBox } from '../ui/feedback.js';
+import { loading, errorBox, finishLoading } from '../ui/feedback.js';
 import { pagination, wirePageJump } from '../ui/pagination.js';
 import { postRow, wireThreadRowBans } from '../ui/threadRow.js';
 import { postEntriesHtml } from '../filters/apply.js';
@@ -87,5 +87,7 @@ async function runSearch(query, page, searchId, member = '') {
     wireThreadRowBans(document.querySelector('.structItemContainer'));
   } catch (err) {
     if (live()) app.innerHTML = errorBox(err);
+  } finally {
+    finishLoading();
   }
 }
