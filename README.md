@@ -15,6 +15,7 @@ Web diễn đàn theo phong cách voz.vn — thin client chạy trực tiếp tr
 
 - `api/handler.js` — Vercel Edge Function (region `sin1`): proxy `/api/xf/*` → `voz.vn/api` + các endpoint OAuth
 - `api/_v1.js` — JSON API v1 cho mobile/Android (xem `API.md`)
+- `api/_mcp.js` — MCP server (Streamable HTTP) cho Muse/AI agent tại `POST /api/mcp` + trang lấy token `/connect-muse`; `api/_openapi.js` — OpenAPI 3.1 tại `GET /api/openapi.json`
 - `api/og.js` — Edge Function render `og:*` / `twitter:*` cho crawler (link preview), chỉ route request có User-Agent crawler
 - `public/` — SPA thuần ES modules (router History API), không framework, không bundler
 
