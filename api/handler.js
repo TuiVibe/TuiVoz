@@ -1,6 +1,8 @@
 /** voz.vn edge API proxy + OAuth2. */
 
 import { handleV1 } from './_v1.js';
+import { handleMcp, connectPage } from './_mcp.js';
+import { openApiSpec } from './_openapi.js';
 
 export const config = {
   runtime: 'edge',
@@ -625,6 +627,41 @@ async function handleProxy(request, url, session) {
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
+// Shared context for _v1.js; MCP tools call handleV1 with the same ctx.
+function v1Context() {
+  return {
+    SITE,
+    API_BASE,
+    GUEST_KEY,
+    CLIENT_ID,
+    REDIRECT_URI,
+    UA,
+    SCOPES,
+    IMGBUR_CLIENT_ID,
+    OEMBED_TARGETS,
+    MAX_ACCOUNTS,
+    LEGACY_KEY,
+    OAUTH_MOBILE_COOKIE,
+    SESSION_COOKIE,
+    readSession,
+    bearerToken,
+    decodeSession,
+    getCookie,
+    activeTokens,
+    refreshTokens,
+    fetchMe,
+    exchangeCode,
+    upsertAccount,
+    slimIdentity,
+    sessionFitsCookie,
+    sessionCookie,
+    sessionToken,
+    json,
+    corsHeaders,
+    resolveDouyinVideoId,
+  };
+}
+
 export default async function handler(request) {
   const url = new URL(request.url);
   // vercel.json rewrites /api/* as ?__path=<rest>; rebuild the real path.
@@ -634,6 +671,22 @@ export default async function handler(request) {
     url.pathname = '/api' + (rest ? `/${rest.replace(/^\/+/, '')}` : '');
   }
   const path = url.pathname;
+
+  // MCP has its own CORS/OPTIONS handling; route before the global one.
+  if (path === '/api/mcp') {
+    return handleMcp(request, url, { handleV1, v1Ctx: v1Context() });
+  }
+
+  if (path === '/api/openapi.json' && request.method === 'GET') {
+    const headers = new Headers(corsHeaders(request));
+    headers.set('Cache-Control', 'public, max-age=3600');
+    return json(openApiSpec(url.origin), { headers });
+  }
+
+  // Token page for Muse; vercel.json rewrites /connect-muse here.
+  if ((path === '/api/connect-muse' || path === '/connect-muse') && request.method === 'GET') {
+    return connectPage(url.origin);
+  }
 
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
@@ -992,34 +1045,7 @@ export default async function handler(request) {
   }
 
   if (path === '/api/v1' || path.startsWith('/api/v1/')) {
-    return handleV1(request, url, {
-      SITE,
-      API_BASE,
-      GUEST_KEY,
-      CLIENT_ID,
-      REDIRECT_URI,
-      UA,
-      SCOPES,
-      IMGBUR_CLIENT_ID,
-      OEMBED_TARGETS,
-      MAX_ACCOUNTS,
-      LEGACY_KEY,
-      OAUTH_MOBILE_COOKIE,
-      readSession,
-      bearerToken,
-      activeTokens,
-      refreshTokens,
-      fetchMe,
-      exchangeCode,
-      upsertAccount,
-      slimIdentity,
-      sessionFitsCookie,
-      sessionCookie,
-      sessionToken,
-      json,
-      corsHeaders,
-      resolveDouyinVideoId,
-    });
+    return handleV1(request, url, v1Context());
   }
 
   if (path === '/api/xf' || path.startsWith('/api/xf/')) {

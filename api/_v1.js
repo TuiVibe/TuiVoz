@@ -485,6 +485,32 @@ export async function handleV1(request, url, ctx) {
     return finish(data, 200, extra);
   }
 
+  // Web-only: mint the bearer token from the login cookie for /connect-muse.
+  // Bearer auth is refused here so a leaked token can't re-mint itself, and
+  // the custom header forces a CORS preflight for cross-site callers.
+  if (method === 'GET' && path === '/api/v1/auth/token') {
+    if (bearer) return fail(400, 'cookie_login_required', 'Endpoint này chỉ dùng phiên đăng nhập web (cookie), không nhận Bearer token.');
+    if (request.headers.get('x-tuivoz-token-page') !== '1') {
+      return fail(400, 'missing_token_page_header', 'Thiếu header X-TuiVoz-Token-Page: 1.');
+    }
+    const cookieSession = ctx.decodeSession(ctx.getCookie(request, ctx.SESSION_COOKIE));
+    if (!cookieSession) return fail(401, 'login_required', 'Chưa đăng nhập TuiVoz trên trình duyệt này.');
+    session = cookieSession;
+    let tokens = ctx.activeTokens(session);
+    if (tokens.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
+      const refreshed = await ctx.refreshTokens(tokens);
+      if (refreshed) {
+        tokens = refreshed;
+        session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
+      }
+    }
+    const me = await ctx.fetchMe(tokens);
+    if (!me || !me.user_id) return fail(401, 'account_expired', 'Phiên đăng nhập đã hết hạn — hãy đăng nhập lại.');
+    if (session.active === ctx.LEGACY_KEY) ctx.upsertAccount(session, me.user_id, tokens, me);
+    const extra = ctx.sessionFitsCookie(session) ? { 'Set-Cookie': ctx.sessionCookie(session) } : null;
+    return finish({ token: ctx.sessionToken(session), me, accounts: accountList(ctx, session) }, 200, extra);
+  }
+
   if (method === 'POST' && path === '/api/v1/auth/switch') {
     const body = await bodyOrFail();
     if (!body) return fail(400, 'invalid_body', 'JSON body không hợp lệ.');

@@ -333,6 +333,43 @@ Attachment metadata from `GET /api/v1/attachments/{id}` contains `direct_url` / 
 
 ---
 
+## Muse / MCP
+
+TuiVoz exposes an [MCP](https://modelcontextprotocol.io) server so Muse (Meta's personal
+agent) and other MCP clients can connect directly, plus an OpenAPI spec for API-key style
+connectors.
+
+- **MCP endpoint**: `POST https://<your-tuivoz-host>/api/mcp` — Streamable HTTP, stateless
+  JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`; notifications → HTTP 202;
+  protocol versions `2025-11-25` / `2025-06-18` / `2025-03-26`). No SSE stream: `GET` → 405.
+- **OpenAPI**: `GET /api/openapi.json` (OpenAPI 3.1, bearer security scheme).
+- **Tools**: `forum_stats`, `list_nodes`, `list_threads`, `list_forum_threads`, `get_thread`,
+  `search`, `get_me`, `list_alerts`, `list_conversations`, `get_conversation`,
+  `reply_to_thread`, `create_thread`, `react_to_post`. Read tools carry `readOnlyHint: true`.
+  Results are trimmed for LLM context (IDs, titles, usernames, dates, BBCode message text;
+  no `message_parsed`/avatars), and failures come back as MCP tool errors (`isError: true`).
+
+### Getting a session token (web)
+
+Muse cannot complete the `vozma26://oauth` custom-scheme redirect, so the token is minted
+from the normal web login instead:
+
+1. Log in to TuiVoz in a browser (one-tap OAuth as usual).
+2. Open `https://<your-tuivoz-host>/connect-muse` and copy the session token shown.
+3. In Muse, add the MCP server URL above and paste the token into the Secure Vault as a
+   Bearer API key (`Authorization: Bearer <token>`).
+
+Public reads (stats/nodes/threads/thread/search) work without a token; alerts, DMs and
+posting need one. The token is the same stateless session as the web cookie — treat it like
+a password, and log out of TuiVoz to revoke it. If Muse later reports auth errors (token
+rotated on refresh), re-copy a fresh token from `/connect-muse`.
+
+Under the hood the page calls `GET /api/v1/auth/token`, which only accepts the
+`voz_session` login cookie plus header `X-TuiVoz-Token-Page: 1` (bearer tokens are refused,
+so a leaked token cannot re-mint itself).
+
+---
+
 ## Notes for Android
 
 - Store the session token in encrypted storage (`EncryptedSharedPreferences` / Keystore).

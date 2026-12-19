@@ -93,7 +93,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')
-      || url.pathname === '/forum' || url.pathname.startsWith('/forum/')) {
+      || url.pathname === '/forum' || url.pathname.startsWith('/forum/')
+      || url.pathname === '/connect-muse') {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const body = Buffer.concat(chunks);
