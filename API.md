@@ -354,9 +354,10 @@ connectors.
 Muse cannot complete the `vozma26://oauth` custom-scheme redirect, and a static
 client cannot persist a rotated session token, so `/connect-muse` issues a
 **stable API key** (`tvk_…`) instead. The voz session is kept server-side
-(Upstash/Vercel KV REST via `KV_REST_API_URL`/`KV_REST_API_TOKEN` or
-`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`, else private Vercel Blob
-via `BLOB_READ_WRITE_TOKEN`), AES-GCM encrypted with `TUIVOZ_KEY_SECRET`, keyed
+(recommended: Upstash Redis installed from Vercel Storage, which sets
+`KV_REST_API_URL`/`KV_REST_API_TOKEN` or
+`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`; else private Vercel Blob
+via `BLOB_READ_WRITE_TOKEN` — note Blob Hobby quotas can suspend the store), AES-GCM encrypted with `TUIVOZ_KEY_SECRET`, keyed
 by the SHA-256 hash of the key. Every refresh updates the stored session, so
 the key never needs re-copying. Without storage/secret env the page falls back
 to the old stateless session token, and old stateless tokens keep working.

@@ -82,26 +82,47 @@ Cần 2 thứ: **kho lưu trữ** + **secret mã hoá**. Thiếu một trong hai
 
 ### 4.1. Kho lưu trữ (chọn một backend)
 
-Backend được chọn tự động trong `api/_keys.js`: ưu tiên KV REST nếu có env,
-không thì Vercel Blob.
+Backend được chọn tự động trong `api/_keys.js`: ưu tiên KV REST (Upstash)
+nếu có env, không thì Vercel Blob.
 
-**Cách đang dùng ở production (từ 20/12/2026): Vercel Blob private**
+**Cách khuyến nghị + đang dùng ở production (từ 21/12/2026): Upstash Redis**
+
+Lý do: Vercel Blob gói Hobby chỉ có 2.000 advanced operations/tháng
+(put/list); vượt quota store bị suspend 30 ngày, mọi put/get trả 403 và
+key chết theo (đã xảy ra thật 21/12/2026, §7.31–§7.32). Upstash Redis
+gói free có hạn mức lệnh rộng hơn nhiều cho nhu cầu 1 key, và code đã
+ưu tiên KV nên không cần sửa code.
 
 1. Vercel Dashboard → project `tuivoz` → **Storage** → **Create Database**
-   → **Blob** → đặt tên (production dùng `tuivoz-keys`, region `sin1`),
+   → **Upstash Redis** (Marketplace integration) → chọn gói **Free**,
+   region gần người dùng (vd Singapore), đặt tên tuỳ ý.
+2. **Connect** database vào project `tuivoz`, chọn cả
+   Production/Preview/Development. Vercel tự set env
+   `KV_REST_API_URL` + `KV_REST_API_TOKEN` (một số bản cài đặt dùng tên
+   `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` — code nhận cả hai).
+3. **Redeploy production** để deployment nhận env mới (env chỉ áp dụng
+   cho deployment tạo sau khi set). Đẩy một commit bất kỳ lên `main`
+   hoặc bấm Redeploy trên dashboard.
+4. Vào `/connect-muse` bấm **Tạo API key mới**, copy key `tvk_…` dán vào
+   Secure Vault của Muse. Key cũ trong Blob không migrate — tạo mới là xong.
+5. Code gọi Upstash REST trực tiếp bằng `fetch` (zero npm dep):
+   `POST {KV_REST_API_URL}/get|set|del/<record-id>`, header
+   `Authorization: Bearer <KV_REST_API_TOKEN>`. Không cài `@upstash/redis`.
+   Record id: `tuivoz:key:<sha256hex>` và `tuivoz:user:<user_id>`.
+
+**Cách thay thế: Vercel Blob private** (chỉ nên dùng khi đã có gói Pro
+hoặc lưu lượng rất thấp)
+
+1. Vercel Dashboard → project `tuivoz` → **Storage** → **Create Database**
+   → **Blob** → đặt tên (trước đây dùng `tuivoz-keys`, region `sin1`),
    chọn **Private**.
 2. Connect store vào project `tuivoz` (Production/Preview/Development).
    Vercel tự tạo env `BLOB_READ_WRITE_TOKEN`.
 3. Code gọi Blob REST API trực tiếp bằng `fetch` (zero npm dep):
    pathname `tuivoz-keys/<record-id>.json`, header `x-api-version: 10`.
    Không cài `@vercel/blob`.
-
-**Cách thay thế: Upstash Redis / Vercel KV (REST)**
-
-- Tạo Upstash Redis (hoặc KV) rồi set env:
-  `KV_REST_API_URL` + `KV_REST_API_TOKEN`
-  (hoặc `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`).
-- Có các env này thì code dùng KV thay Blob, không cần sửa code.
+4. ⚠️ Chỉ dùng Blob khi **không** có env KV, vì code ưu tiên KV. Muốn quay
+   lại Blob phải gỡ env `KV_REST_API_*`/`UPSTASH_REDIS_REST_*` rồi redeploy.
 
 ### 4.2. Secret mã hoá
 
@@ -160,11 +181,12 @@ kho đã cấu hình — đây là thay đổi có chủ đích, đã ghi trong 
 | Triệu chứng | Nguyên nhân / cách xử lý |
 |---|---|
 | Muse báo `unauthorized` dù key không đổi | Key đã bị thay/thu hồi, user đăng xuất TuiVoz, hoặc `TUIVOZ_KEY_SECRET` bị đổi. Vào `/connect-muse` tạo key mới, dán lại vào Secure Vault. |
-| `/connect-muse` hiện token tạm thay vì nút tạo key | Kho/secret chưa cấu hình hoặc deployment chưa nhận env mới. Kiểm tra `BLOB_READ_WRITE_TOKEN` (hoặc `KV_REST_API_*`) + `TUIVOZ_KEY_SECRET`, redeploy. |
+| `/connect-muse` hiện token tạm thay vì nút tạo key | Kho/secret chưa cấu hình hoặc deployment chưa nhận env mới. Kiểm tra `KV_REST_API_*`/`UPSTASH_REDIS_REST_*` (hoặc `BLOB_READ_WRITE_TOKEN`) + `TUIVOZ_KEY_SECRET`, redeploy sau khi set env. |
 | Tạo key trả 501 `key_store_unconfigured` | Như trên. |
 | Tạo key trả 502 `key_create_failed`, reason `blob_put_failed_403` | Kiểm tra trạng thái store trên Vercel trước tiên: Hobby chỉ có 2.000 advanced operations/tháng (put/list); vượt quota thì store bị `limits-exceeded-suspended` 30 ngày, mọi put/get trả 403, tạo store mới cũng bị chặn. Code đã tránh `list()` (đọc GET trực tiếp = simple operation, §7.31) nhưng không gỡ được suspend hiện tại — chuyển sang Upstash Redis/KV (mục 4.1), nâng Pro, hoặc chờ hết 30 ngày. `details.reason` cho biết bước/status lỗi; trang connect hiện luôn message/code/reason. |
 | Bấm tạo key báo `account_expired` dù web vẫn đăng nhập | Access token trong cookie đã invalid trước `expiresAt` (refresh rotate ở phía khác). Server tự refresh-retry một lần (§7.30); vẫn lỗi nghĩa là refresh token cũng chết — đăng nhập lại TuiVoz rồi tạo key. Lưu ý key chia sẻ grant với cookie web: đăng nhập lại web làm session phía server hết hiệu lực, phải tạo key mới sau đó. |
-| Muốn chuyển Blob → KV | Set env KV rồi redeploy; key cũ trong Blob không tự migrate, user tạo key mới một lần. |
+| Muốn chuyển Blob → Upstash | Cài Upstash Redis qua Vercel Storage, connect project, redeploy; key cũ trong Blob không tự migrate, user tạo key mới một lần ở `/connect-muse`. |
+| Tạo key trả 502, reason `kv_set_failed` | Env KV sai/thiếu hoặc database Upstash chưa connect đúng project/scope. Kiểm tra `KV_REST_API_URL`/`KV_REST_API_TOKEN` (hoặc `UPSTASH_REDIS_REST_*`) trên Vercel rồi redeploy. |
 
 ## 8. Cho agent Muse dùng connector này
 

@@ -415,3 +415,6 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 
 ### §7.32 Chuyển kho stable key sang Upstash Redis
 - Blob Hobby vượt quota advanced operations bị suspend 30 ngày (put/get 403, key 401). Người dùng cài Upstash Redis free qua Vercel Storage, env `KV_REST_API_*` tự set, code ưu tiên KV nên không đổi code; redeploy để nhận env, tạo key mới ở `/connect-muse`.
+
+### §7.33 Docs: Upstash Redis là kho khuyến nghị cho stable key
+- `docs/stable-api-key.md` mục 4.1 viết lại: Upstash Redis (cài qua Vercel Storage, env `KV_REST_API_*`, redeploy, tạo key mới) là cách khuyến nghị + đang dùng ở production; Blob hạ xuống thay thế kèm cảnh báo quota Hobby. `API.md` đồng bộ.
