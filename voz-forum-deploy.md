@@ -393,3 +393,6 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 - Fix: `api/_keys.js` cấp key `tvk_…` dài hạn; session lưu phía server (KV REST `KV_REST_API_*`/`UPSTASH_REDIS_REST_*` hoặc Vercel Blob private `BLOB_READ_WRITE_TOKEN`), AES-GCM bằng `TUIVOZ_KEY_SECRET`, index theo SHA-256 của key + index theo user để thu hồi/thay key. `handler.js` resolve key → session trước routing, persist session rotate sau response; `_v1.js` persist trong `finish`/`fail` khi có `x-tuivoz-key-hash` (MCP forward header này). Token stateless cũ vẫn dùng được; thiếu env kho/secret thì fallback token stateless như cũ.
 - `/connect-muse`: `GET /api/v1/auth/token` chỉ trả trạng thái (không tự tạo key khi load trang, tránh rotate key Muse đang giữ), `POST /api/v1/auth/key` tạo/thay key (hiện một lần), `POST /api/v1/auth/key/revoke` thu hồi; cả ba chỉ nhận cookie web + `X-TuiVoz-Token-Page: 1`, từ chối Bearer.
 - Gotcha: Blob overwrite có thể đọc bản cache tới 60s → đọc kèm `?cache=0`; không log key/session; response cho key ổn định bị strip `X-Voz-Session` và `data.token`.
+
+### §7.27 Docs stable API key cho agent
+- Thêm `docs/stable-api-key.md`: giải thích cơ chế key ổn định/session phía server, cấu hình Vercel (Blob private/KV + `TUIVOZ_KEY_SECRET`), endpoint quản lý key, quy tắc bảo mật và sự cố thường gặp; `AGENTS.md` rule 6 trỏ vào file này trước khi sửa auth/kho/env.
