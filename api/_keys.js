@@ -120,26 +120,22 @@ function blobPathname(key) {
   return `tuivoz-keys/${key.replace(/[^A-Za-z0-9_-]/g, '_')}.json`;
 }
 
-async function blobFindUrl(pathname) {
-  const res = await fetch(
-    `${BLOB_API}/?prefix=${encodeURIComponent(pathname)}&limit=10`,
-    { headers: blobHeaders() },
-  );
-  if (!res.ok) throw new Error(`blob_list_failed_${res.status}`);
-  const payload = await res.json().catch(() => null);
-  const hit = (payload?.blobs || []).find((blob) => blob.pathname === pathname);
-  return hit?.url || null;
+// Direct private URL from the store id inside the token: a plain GET is a
+// simple operation, while list() is an advanced one (Hobby: 2,000/month —
+// list-per-request suspended the store, §7.31).
+function blobDirectUrl(pathname) {
+  const match = /^vercel_blob_rw_([A-Za-z0-9]+)_/.exec(blobToken());
+  if (!match) return null;
+  return `https://${match[1].toLowerCase()}.private.blob.vercel-storage.com/${pathname}`;
 }
 
 async function storeGet(key) {
   if (kvConfig()) return kvCommand('get', key);
   const pathname = blobPathname(key);
-  const url = await blobFindUrl(pathname);
-  if (!url) return null;
+  const url = blobDirectUrl(pathname);
+  if (!url) throw new Error('blob_token_unrecognized');
   // cache=0: overwritten blobs may serve a cached copy for up to 60s.
-  const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}cache=0`, {
-    headers: blobHeaders(),
-  });
+  const res = await fetch(`${url}?cache=0`, { headers: blobHeaders() });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`blob_get_failed_${res.status}`);
   return res.text();
@@ -171,7 +167,7 @@ async function storeDelete(key) {
     await kvCommand('del', key);
     return;
   }
-  const url = await blobFindUrl(blobPathname(key));
+  const url = blobDirectUrl(blobPathname(key));
   if (!url) return;
   const res = await fetch(`${BLOB_API}/delete`, {
     method: 'POST',
@@ -234,6 +230,7 @@ export async function createStableKey(session, me) {
   await writeRecord(hash, session, { user_id: userId, username: me.username });
   await storeSet(userIndexId(userId), hash);
   if (previousHash && previousHash !== hash) {
+    resolveCache.delete(previousHash);
     await storeDelete(keyRecordId(previousHash)).catch(() => {});
   }
   return key;
@@ -242,21 +239,30 @@ export async function createStableKey(session, me) {
 export async function revokeStableKey(userId) {
   if (!keyStoreConfigured() || !userId) return false;
   const hash = await storeGet(userIndexId(userId)).catch(() => null);
+  if (hash) resolveCache.delete(hash);
   if (hash) await storeDelete(keyRecordId(hash)).catch(() => {});
   await storeDelete(userIndexId(userId)).catch(() => {});
   return Boolean(hash);
 }
+
+// Short in-isolate cache so request bursts don't burn store quota (§7.31).
+const resolveCache = new Map();
+const RESOLVE_CACHE_MS = 30_000;
 
 // Resolve a stable key to its latest stored session, or null.
 export async function resolveStableKey(token) {
   if (!keyStoreConfigured() || !isStableKey(token)) return null;
   try {
     const hash = await sha256Hex(token);
+    const cached = resolveCache.get(hash);
+    if (cached && Date.now() - cached.at < RESOLVE_CACHE_MS) return cached.value;
     const record = await readRecord(hash);
     if (!record) return null;
     const session = await decryptSession(record);
     if (!session?.accounts?.[session.active]) return null;
-    return { hash, record, session };
+    const value = { hash, record, session };
+    resolveCache.set(hash, { at: Date.now(), value });
+    return value;
   } catch {
     return null;
   }
@@ -269,6 +275,7 @@ export async function persistKeySession(hash, session) {
     const existing = await readRecord(hash);
     if (!existing) return false;
     await writeRecord(hash, session, existing);
+    resolveCache.delete(hash);
     return true;
   } catch {
     return false;
