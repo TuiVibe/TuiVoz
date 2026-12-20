@@ -3,6 +3,10 @@
 import { handleV1 } from './_v1.js';
 import { handleMcp, connectPage } from './_mcp.js';
 import { openApiSpec } from './_openapi.js';
+import {
+  isStableKey, resolveStableKey, persistKeySession,
+  keyStoreConfigured, createStableKey, revokeStableKey, hasStableKey,
+} from './_keys.js';
 
 export const config = {
   runtime: 'edge',
@@ -657,13 +661,18 @@ function v1Context() {
     sessionFitsCookie,
     sessionCookie,
     sessionToken,
+    keyStoreConfigured,
+    createStableKey,
+    revokeStableKey,
+    hasStableKey,
+    persistKeySession,
     json,
     corsHeaders,
     resolveDouyinVideoId,
   };
 }
 
-export default async function handler(request) {
+async function handleRequest(request) {
   const url = new URL(request.url);
   // vercel.json rewrites /api/* as ?__path=<rest>; rebuild the real path.
   if (url.searchParams.has('__path')) {
@@ -1054,4 +1063,33 @@ export default async function handler(request) {
   }
 
   return json({ error: 'not_found', path }, { status: 404 });
+}
+
+// Stable API keys resolve to the latest stored session before routing, and
+// any rotated session in the response is persisted back under the same key.
+export default async function handler(request) {
+  const token = bearerToken(request);
+  if (!isStableKey(token)) return handleRequest(request);
+  const resolved = await resolveStableKey(token);
+  if (!resolved) {
+    return json(
+      { ok: false, error: { code: 'unauthorized', message: 'API key không hợp lệ hoặc đã bị thu hồi.', status: 401 } },
+      { status: 401, headers: corsHeaders(request) },
+    );
+  }
+  const headers = new Headers(request.headers);
+  headers.set('Authorization', `Bearer ${sessionToken(resolved.session)}`);
+  headers.delete('x-voz-session');
+  headers.set('x-tuivoz-key-hash', resolved.hash);
+  const inner = new Request(request, { headers });
+  const response = await handleRequest(inner);
+  const rotated = response.headers.get('x-voz-session');
+  if (rotated) {
+    const session = decodeSession(rotated);
+    if (session) await persistKeySession(resolved.hash, session);
+    const clean = new Headers(response.headers);
+    clean.delete('x-voz-session');
+    return new Response(response.body, { status: response.status, headers: clean });
+  }
+  return response;
 }
