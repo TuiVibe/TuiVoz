@@ -39,7 +39,7 @@ export function openApiSpec(origin) {
           description: 'Methods: initialize, ping, tools/list, tools/call. Tools: forum_stats, '
             + 'list_nodes, list_threads, list_forum_threads, get_thread, search, get_me, '
             + 'list_alerts, list_conversations, get_conversation, reply_to_thread, '
-            + 'create_thread, react_to_post. Notifications return HTTP 202.',
+            + 'create_thread, react_to_post, get_profile_post, comment_profile_post. Notifications return HTTP 202.',
           requestBody: jsonBody({ jsonrpc: str, id: {}, method: str, params: { type: 'object' } }, ['jsonrpc', 'method']),
           responses: { 200: ok('JSON-RPC response'), 202: { description: 'Notification accepted' }, 405: err },
         },
