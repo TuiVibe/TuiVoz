@@ -350,7 +350,12 @@ export async function handleV1(request, url, ctx) {
   const bearer = ctx.bearerToken(request);
   let session = ctx.readSession(request);
 
-  const finish = (data, status = 200, extraHeaders = null) => {
+  const keyHash = request.headers.get('x-tuivoz-key-hash') || '';
+  const persistRotated = async () => {
+    if (keyHash && session) await ctx.persistKeySession(keyHash, session);
+  };
+  const finish = async (data, status = 200, extraHeaders = null) => {
+    await persistRotated();
     const headers = new Headers(ctx.corsHeaders(request));
     if (extraHeaders) {
       for (const [k, v] of Object.entries(extraHeaders)) headers.set(k, v);
@@ -358,7 +363,8 @@ export async function handleV1(request, url, ctx) {
     if (session && bearer) headers.set('X-Voz-Session', ctx.sessionToken(session));
     return ctx.json({ ok: true, data }, { status, headers });
   };
-  const fail = (status, code, message, details) => {
+  const fail = async (status, code, message, details) => {
+    await persistRotated();
     const headers = new Headers(ctx.corsHeaders(request));
     if (session && bearer) headers.set('X-Voz-Session', ctx.sessionToken(session));
     const error = { code, message, status };
@@ -480,21 +486,21 @@ export async function handleV1(request, url, ctx) {
       session.accounts[session.active] = { ...session.accounts[session.active], ...ctx.slimIdentity(me) };
     }
     const data = { loggedIn: !!me && me.user_id > 0, me, accounts: accountList(ctx, session) };
-    if (bearer) data.token = ctx.sessionToken(session);
+    if (bearer && !keyHash) data.token = ctx.sessionToken(session);
     const extra = ctx.sessionFitsCookie(session) ? { 'Set-Cookie': ctx.sessionCookie(session) } : null;
     return finish(data, 200, extra);
   }
 
-  // Web-only: mint the bearer token from the login cookie for /connect-muse.
-  // Bearer auth is refused here so a leaked token can't re-mint itself, and
-  // the custom header forces a CORS preflight for cross-site callers.
-  if (method === 'GET' && path === '/api/v1/auth/token') {
-    if (bearer) return fail(400, 'cookie_login_required', 'Endpoint này chỉ dùng phiên đăng nhập web (cookie), không nhận Bearer token.');
+  // Web-only: Muse key management from the login cookie for /connect-muse.
+  // Bearer auth is refused here so a leaked key/token can't re-mint itself,
+  // and the custom header forces a CORS preflight for cross-site callers.
+  const cookieAuthForKeyPage = async () => {
+    if (bearer) return { error: fail(400, 'cookie_login_required', 'Endpoint này chỉ dùng phiên đăng nhập web (cookie), không nhận Bearer token.') };
     if (request.headers.get('x-tuivoz-token-page') !== '1') {
-      return fail(400, 'missing_token_page_header', 'Thiếu header X-TuiVoz-Token-Page: 1.');
+      return { error: fail(400, 'missing_token_page_header', 'Thiếu header X-TuiVoz-Token-Page: 1.') };
     }
     const cookieSession = ctx.decodeSession(ctx.getCookie(request, ctx.SESSION_COOKIE));
-    if (!cookieSession) return fail(401, 'login_required', 'Chưa đăng nhập TuiVoz trên trình duyệt này.');
+    if (!cookieSession) return { error: fail(401, 'login_required', 'Chưa đăng nhập TuiVoz trên trình duyệt này.') };
     session = cookieSession;
     let tokens = ctx.activeTokens(session);
     if (tokens.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
@@ -505,10 +511,45 @@ export async function handleV1(request, url, ctx) {
       }
     }
     const me = await ctx.fetchMe(tokens);
-    if (!me || !me.user_id) return fail(401, 'account_expired', 'Phiên đăng nhập đã hết hạn — hãy đăng nhập lại.');
+    if (!me || !me.user_id) return { error: fail(401, 'account_expired', 'Phiên đăng nhập đã hết hạn — hãy đăng nhập lại.') };
     if (session.active === ctx.LEGACY_KEY) ctx.upsertAccount(session, me.user_id, tokens, me);
     const extra = ctx.sessionFitsCookie(session) ? { 'Set-Cookie': ctx.sessionCookie(session) } : null;
-    return finish({ token: ctx.sessionToken(session), me, accounts: accountList(ctx, session) }, 200, extra);
+    return { me, extra };
+  };
+
+  if (method === 'GET' && path === '/api/v1/auth/token') {
+    const auth = await cookieAuthForKeyPage();
+    if (auth.error) return auth.error;
+    if (ctx.keyStoreConfigured()) {
+      // Stable-key mode: never auto-create on page load (would rotate the
+      // key Muse already holds); creation is the explicit POST below.
+      return finish({
+        token: null,
+        stable: true,
+        has_key: await ctx.hasStableKey(auth.me.user_id),
+        me: auth.me,
+        accounts: accountList(ctx, session),
+      }, 200, auth.extra);
+    }
+    return finish({ token: ctx.sessionToken(session), stable: false, me: auth.me, accounts: accountList(ctx, session) }, 200, auth.extra);
+  }
+
+  if (method === 'POST' && path === '/api/v1/auth/key') {
+    const auth = await cookieAuthForKeyPage();
+    if (auth.error) return auth.error;
+    if (!ctx.keyStoreConfigured()) {
+      return fail(501, 'key_store_unconfigured', 'Server chưa cấu hình kho lưu trữ cho API key ổn định.');
+    }
+    const key = await ctx.createStableKey(session, auth.me).catch(() => null);
+    if (!key) return fail(502, 'key_create_failed', 'Không tạo được API key — thử lại sau.');
+    return finish({ token: key, stable: true, has_key: true, me: auth.me }, 200, auth.extra);
+  }
+
+  if (method === 'POST' && path === '/api/v1/auth/key/revoke') {
+    const auth = await cookieAuthForKeyPage();
+    if (auth.error) return auth.error;
+    const revoked = await ctx.revokeStableKey(auth.me.user_id).catch(() => false);
+    return finish({ revoked, stable: ctx.keyStoreConfigured(), has_key: false, me: auth.me }, 200, auth.extra);
   }
 
   if (method === 'POST' && path === '/api/v1/auth/switch') {
@@ -562,7 +603,7 @@ export async function handleV1(request, url, ctx) {
         return finish({ loggedOut: true }, 200, { 'Set-Cookie': ctx.sessionCookie(null, 0) });
       }
       const data = { loggedOut: false, active: session.active, accounts: accountList(ctx, session) };
-      if (bearer) data.token = ctx.sessionToken(session);
+      if (bearer && !keyHash) data.token = ctx.sessionToken(session);
       const extra = ctx.sessionFitsCookie(session) ? { 'Set-Cookie': ctx.sessionCookie(session) } : null;
       return finish(data, 200, extra);
     }
