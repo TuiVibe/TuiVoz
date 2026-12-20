@@ -366,6 +366,39 @@ const TOOLS = [
       return trim((await call('POST', `/api/v1/posts/${postId}/react`, { reaction_id: reactionId })).data);
     },
   },
+  {
+    name: 'get_profile_post',
+    title: 'Read a profile post',
+    description: 'Read a profile wall post and its comments by profile_post_id (from a mention alert URL). Requires login token.',
+    inputSchema: {
+      type: 'object',
+      properties: { profile_post_id: idProp('Profile post ID'), page: pageProp },
+      required: ['profile_post_id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    run: async (args, call) => {
+      const id = intArg(args, 'profile_post_id', { required: true });
+      return trim((await call('GET', `/api/v1/profile-posts/${id}${pageQuery(args)}`)).data);
+    },
+  },
+  {
+    name: 'comment_profile_post',
+    title: 'Comment on a profile post',
+    description: 'Post a comment on a profile wall post as the logged-in account. Requires login token. This publishes publicly.',
+    inputSchema: {
+      type: 'object',
+      properties: { profile_post_id: idProp('Profile post ID'), message: messageProp },
+      required: ['profile_post_id', 'message'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    run: async (args, call) => {
+      const id = intArg(args, 'profile_post_id', { required: true });
+      const message = strArg(args, 'message', { required: true });
+      return trim((await call('POST', `/api/v1/profile-posts/${id}/comments`, { message })).data);
+    },
+  },
 ];
 
 function publicTool(tool) {
