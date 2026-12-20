@@ -99,9 +99,15 @@ function slimSearch(data) {
   if (data?.search) out.search = pick(data.search, ['search_id', 'search_date', 'result_count']);
   if (Array.isArray(data?.results)) {
     out.results = data.results.slice(0, 30).map((r) => {
-      const content = r?.content || {};
+      // Upstream shape is { type, id, result }; older shape used content.
+      const content = r?.result || r?.content || {};
       const slim = content.post_id ? pick(content, POST_KEYS) : pick(content, THREAD_KEYS);
-      return { content_type: r?.content_type, ...slim };
+      const threadTitle = content?.Thread?.title;
+      return {
+        content_type: r?.type || r?.content_type,
+        ...slim,
+        ...(threadTitle ? { thread_title: threadTitle } : {}),
+      };
     });
   }
   return Object.keys(out).length ? out : trim(data);
@@ -208,20 +214,24 @@ const TOOLS = [
   {
     name: 'search',
     title: 'Search posts',
-    description: 'Search voz.vn posts by keywords and return the first page of results. Login may be required by voz for search.',
+    description: 'Search voz.vn posts by keywords, optionally restricted to one member via username (empty keywords + username lists that member\'s newest posts). Returns the first page of results. Login may be required by voz for search.',
     inputSchema: {
       type: 'object',
       properties: {
-        keywords: { type: 'string', description: 'Search keywords' },
+        keywords: { type: 'string', description: 'Search keywords (may be empty when username is given)' },
+        username: { type: 'string', description: 'Only posts by this member' },
         page: pageProp,
       },
-      required: ['keywords'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: async (args, call) => {
-      const keywords = strArg(args, 'keywords', { required: true });
-      const created = (await call('POST', '/api/v1/search', { keywords })).data;
+      const keywords = strArg(args, 'keywords');
+      const username = strArg(args, 'username');
+      if (!keywords && !username) throw new Error('Missing required argument: keywords or username');
+      const body = { keywords };
+      if (username) body.c = { users: username };
+      const created = (await call('POST', '/api/v1/search', body)).data;
       if (Array.isArray(created?.results)) return slimSearch(created);
       const searchId = created?.search?.search_id || created?.search_id;
       if (!searchId) return slimSearch(created);

@@ -379,3 +379,7 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 - Token cho Muse: Muse không bắt được redirect `vozma26://oauth` nên cấp token từ phiên web — `GET /api/v1/auth/token` chỉ nhận cookie `voz_session` + header `X-TuiVoz-Token-Page: 1` (từ chối Bearer để token lộ không tự mint lại; header lạ ép CORS preflight), trang `GET /connect-muse` (rewrite trong `vercel.json` + map trong `dev-server.mjs`) hiển thị token + nút copy + cảnh báo. Thu hồi = đăng xuất TuiVoz; token rotate khi refresh mà Muse không tự cập nhật vault được → lỗi auth thì copy lại token mới.
 - `api/_openapi.js`: `GET /api/openapi.json` OpenAPI 3.1 (endpoint v1 chính + `/api/mcp`, bearer scheme) cho connector kiểu API-key.
 - Gotcha: không đụng `public/assets/` nên không bump `sw.js`. Verify: harness mock upstream (voz.vn trực tiếp từ VM test bị Cloudflare chặn/chậm) — initialize/tools/list/call stats/nodes/threads/thread/search/reply/alerts, batch, 405, openapi, connect page, token mint/refuse đều đúng; dev-server local 200 cho openapi/connect.
+
+### §7.24 MCP search trả results rỗng + lọc theo member
+- Triệu chứng: tool MCP `search` trả `results: [{}]` — `slimSearch` đọc `r.content` trong khi upstream trả `{type, id, result}`. Fix `api/_mcp.js` đọc `r.result` (fallback `r.content`), kèm `thread_title` từ `result.Thread.title`.
+- Tool `search` thêm arg `username`: forward `c: {users: username}` lên XF search; `keywords` rỗng + `username` = bài mới nhất của member đó (đã verify trên prod API v1). Ít nhất một trong hai arg phải có.
