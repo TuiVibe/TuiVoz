@@ -371,6 +371,14 @@ posting need one. Treat the key like a password. Creating a new key revokes the 
 one; **Thu hồi key** on the page deletes it, and logging out of TuiVoz revokes the
 underlying voz refresh token.
 
+The stable key is not MCP-only: it also authenticates **API v1 directly**
+(`Authorization: Bearer tvk_…` or `X-Voz-Session: tvk_…` on any `/api/v1/*`
+endpoint) whenever the server-side store is configured. The server resolves it
+to the latest stored session and persists rotations itself, so v1 responses to a
+stable key carry no `X-Voz-Session` header and no `data.token` — the client
+never handles session tokens. Without the store, v1 behaves exactly as before:
+stateless session tokens, rotation via `X-Voz-Session`/`data.token`.
+
 Under the hood the page calls `GET /api/v1/auth/token` (status), `POST /api/v1/auth/key`
 (create/replace) and `POST /api/v1/auth/key/revoke`, which only accept the
 `voz_session` login cookie plus header `X-TuiVoz-Token-Page: 1` (bearer tokens/keys

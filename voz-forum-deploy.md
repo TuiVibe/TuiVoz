@@ -399,3 +399,6 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 
 ### §7.28 Connect page khi chưa bật kho key
 - Triệu chứng: deploy không có Blob/KV + `TUIVOZ_KEY_SECRET` thì stable key tắt, API cũ không ảnh hưởng, nhưng `/connect-muse` vẫn hiện nút tạo key và bấm vào báo lỗi 501. Fix: `render()` trong `api/_mcp.js` ẩn nút tạo key khi `stable: false`, chỉ hiện token tạm.
+
+### §7.29 API v1 dùng thẳng stable key (docs)
+- Kiểm chứng: khi có kho Blob/KV + secret, `/api/v1/*` nhận thẳng `Bearer tvk_…`/`X-Voz-Session: tvk_…` (wrapper resolve trước routing, persist rotate, strip `X-Voz-Session`/`data.token`); không kho thì v1 y hệt cũ. Ghi rõ vào `API.md` + `docs/stable-api-key.md` (trước đây docs chỉ nói key cho MCP).

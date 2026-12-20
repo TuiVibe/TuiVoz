@@ -45,6 +45,11 @@ Nguyên tắc:
 - **Tương thích ngược:** token stateless cũ (không có tiền tố `tvk_`) vẫn đi
   đúng đường cũ, response/header không đổi. User API v1 hiện tại không bị
   ảnh hưởng (trừ `GET /api/v1/auth/token`, xem mục 5).
+- **API v1 dùng thẳng stable key được:** khi kho đã cấu hình, mọi endpoint
+  `/api/v1/*` nhận `Authorization: Bearer tvk_…` (hoặc `X-Voz-Session: tvk_…`)
+  như MCP, vì wrapper resolve key trước routing. Response không có
+  `X-Voz-Session`/`data.token`, client v1 không phải tự lưu token rotate nữa.
+  Chưa cấu hình kho thì v1 chạy y hệt cũ (token stateless + rotate header).
 - **Fallback an toàn:** thiếu env kho/secret thì tính năng tự tắt,
   `/connect-muse` hiển thị token tạm như trước PR #19.
 
