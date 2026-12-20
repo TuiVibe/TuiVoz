@@ -26,8 +26,8 @@ export function openApiSpec(origin) {
       version: '1.0.0',
       description: 'JSON API v1 for voz.vn via TuiVoz, plus an MCP (Model Context Protocol) '
         + 'Streamable HTTP endpoint at POST /api/mcp for Muse and other MCP clients. '
-        + 'Public reads work without auth; account endpoints need a session token from '
-        + `${origin}/connect-muse sent as Authorization: Bearer <token>.`,
+        + 'Public reads work without auth; account endpoints need a stable API key from '
+        + `${origin}/connect-muse sent as Authorization: Bearer <key>.`,
     },
     servers: [{ url: origin }],
     security: [{ bearerAuth: [] }],
@@ -48,12 +48,30 @@ export function openApiSpec(origin) {
       '/api/v1/auth/token': {
         get: {
           operationId: 'getSessionToken',
-          summary: 'Mint session token from the web login cookie (browser only)',
+          summary: 'Stable-key status from the web login cookie (browser only)',
           description: 'Requires the voz_session cookie from a TuiVoz web login and header '
             + 'X-TuiVoz-Token-Page: 1. Used by the /connect-muse page; bearer tokens are not accepted here.',
           security: [],
           parameters: [{ name: 'X-TuiVoz-Token-Page', in: 'header', required: true, schema: { type: 'string', enum: ['1'] } }],
-          responses: { 200: ok('{ token, me, accounts }'), 401: err },
+          responses: { 200: ok('{ token, stable, has_key, me, accounts }'), 401: err },
+        },
+      },
+      '/api/v1/auth/key': {
+        post: {
+          operationId: 'createStableKey',
+          summary: 'Create/replace the stable API key (browser cookie only, shown once)',
+          security: [],
+          parameters: [{ name: 'X-TuiVoz-Token-Page', in: 'header', required: true, schema: { type: 'string', enum: ['1'] } }],
+          responses: { 200: ok('{ token, stable, has_key, me }'), 401: err },
+        },
+      },
+      '/api/v1/auth/key/revoke': {
+        post: {
+          operationId: 'revokeStableKey',
+          summary: 'Revoke the stable API key (browser cookie only)',
+          security: [],
+          parameters: [{ name: 'X-TuiVoz-Token-Page', in: 'header', required: true, schema: { type: 'string', enum: ['1'] } }],
+          responses: { 200: ok('{ revoked, stable, has_key, me }'), 401: err },
         },
       },
       '/api/v1/auth/status': { get: { operationId: 'authStatus', summary: 'Session status', responses: { 200: ok() } } },
@@ -176,7 +194,7 @@ export function openApiSpec(origin) {
         bearerAuth: {
           type: 'http',
           scheme: 'bearer',
-          description: 'TuiVoz session token from /connect-muse (stateless encoded voz session). '
+          description: 'Stable TuiVoz API key from /connect-muse (tvk_…; session kept server-side). '
             + 'X-Voz-Session header is also accepted by the API.',
         },
       },
