@@ -101,7 +101,7 @@ async function kvCommand(command, key, value) {
   };
   if (value !== undefined) init.body = value;
   const res = await fetch(`${kv.url}/${command}/${encodeURIComponent(key)}`, init);
-  if (!res.ok) throw new Error(`kv_${command}_failed`);
+  if (!res.ok) throw new Error(`kv_${command}_failed_${res.status}`);
   const payload = await res.json().catch(() => null);
   return payload?.result ?? null;
 }
@@ -125,7 +125,7 @@ async function blobFindUrl(pathname) {
     `${BLOB_API}/?prefix=${encodeURIComponent(pathname)}&limit=10`,
     { headers: blobHeaders() },
   );
-  if (!res.ok) throw new Error('blob_list_failed');
+  if (!res.ok) throw new Error(`blob_list_failed_${res.status}`);
   const payload = await res.json().catch(() => null);
   const hit = (payload?.blobs || []).find((blob) => blob.pathname === pathname);
   return hit?.url || null;
@@ -141,7 +141,7 @@ async function storeGet(key) {
     headers: blobHeaders(),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error('blob_get_failed');
+  if (!res.ok) throw new Error(`blob_get_failed_${res.status}`);
   return res.text();
 }
 
@@ -163,7 +163,7 @@ async function storeSet(key, value) {
     }),
     body: value,
   });
-  if (!res.ok) throw new Error('blob_put_failed');
+  if (!res.ok) throw new Error(`blob_put_failed_${res.status}`);
 }
 
 async function storeDelete(key) {
@@ -178,7 +178,7 @@ async function storeDelete(key) {
     headers: blobHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ urls: [url] }),
   });
-  if (!res.ok) throw new Error('blob_delete_failed');
+  if (!res.ok) throw new Error(`blob_delete_failed_${res.status}`);
 }
 
 // ── Key records ────────────────────────────────────────────────────────────

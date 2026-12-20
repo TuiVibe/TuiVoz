@@ -1083,16 +1083,21 @@ export default async function handler(request) {
       { status: 401, headers: corsHeaders(request) },
     );
   }
+  const resolvedToken = sessionToken(resolved.session);
   const headers = new Headers(request.headers);
-  headers.set('Authorization', `Bearer ${sessionToken(resolved.session)}`);
+  headers.set('Authorization', `Bearer ${resolvedToken}`);
   headers.delete('x-voz-session');
   headers.set('x-tuivoz-key-hash', resolved.hash);
   const inner = new Request(request, { headers });
   const response = await handleRequest(inner);
   const rotated = response.headers.get('x-voz-session');
   if (rotated) {
-    const session = decodeSession(rotated);
-    if (session) await persistKeySession(resolved.hash, session);
+    // Persist only on real rotation; rewriting unchanged sessions races
+    // concurrent requests and can resurrect a stale refresh token.
+    if (rotated !== resolvedToken) {
+      const session = decodeSession(rotated);
+      if (session) await persistKeySession(resolved.hash, session);
+    }
     const clean = new Headers(response.headers);
     clean.delete('x-voz-session');
     return new Response(response.body, { status: response.status, headers: clean });

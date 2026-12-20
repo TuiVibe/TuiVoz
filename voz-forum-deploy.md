@@ -402,3 +402,8 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 
 ### §7.29 API v1 dùng thẳng stable key (docs)
 - Kiểm chứng: khi có kho Blob/KV + secret, `/api/v1/*` nhận thẳng `Bearer tvk_…`/`X-Voz-Session: tvk_…` (wrapper resolve trước routing, persist rotate, strip `X-Voz-Session`/`data.token`); không kho thì v1 y hệt cũ. Ghi rõ vào `API.md` + `docs/stable-api-key.md` (trước đây docs chỉ nói key cho MCP).
+
+### §7.30 Tạo key lỗi khi cookie access token stale + persist race
+- Triệu chứng: stable key chết 401 sau ~5h và bấm tạo key mới không được. Nguyên nhân khớp nhất: session lưu phía server và cookie web dùng chung refresh token, refresh rotate làm một phía stale; `cookieAuthForKeyPage` chỉ refresh khi `expiresAt` sắp tới nên access token đã invalid → `fetchMe` fail → `account_expired` dù refresh token còn dùng được.
+- Fix: `_v1.js` thêm `fetchMeWithRefresh` (fetchMe fail thì refresh 1 lần bất kể expiresAt) dùng cho `auth/status` + key page; chỉ persist session khi thật sự rotate (wrapper `handler.js` + `persistRotated`) tránh ghi đè stale khi concurrent; lỗi kho kèm status (`blob_put_failed_403`…) trả trong `details.reason`; trang `/connect-muse` hiện message/code/reason thật thay vì lỗi chung chung.
+- Gotcha còn lại: key vẫn chia sẻ grant với cookie web — đăng nhập lại web (grant mới) sẽ làm session phía server hết hiệu lực, phải tạo key mới.

@@ -351,8 +351,12 @@ export async function handleV1(request, url, ctx) {
   let session = ctx.readSession(request);
 
   const keyHash = request.headers.get('x-tuivoz-key-hash') || '';
+  const initialSessionToken = session ? ctx.sessionToken(session) : null;
   const persistRotated = async () => {
-    if (keyHash && session) await ctx.persistKeySession(keyHash, session);
+    // Only persist real rotations; unchanged rewrites race concurrent calls.
+    if (keyHash && session && ctx.sessionToken(session) !== initialSessionToken) {
+      await ctx.persistKeySession(keyHash, session);
+    }
   };
   const finish = async (data, status = 200, extraHeaders = null) => {
     await persistRotated();
@@ -379,6 +383,28 @@ export async function handleV1(request, url, ctx) {
   const bodyOrFail = async () => {
     const body = await readBody(request);
     return body;
+  };
+  // Access token can be invalid before expiresAt (refresh rotated elsewhere);
+  // retry once with a refresh instead of declaring the session expired.
+  const fetchMeWithRefresh = async () => {
+    let tokens = ctx.activeTokens(session);
+    if (tokens?.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
+      const refreshed = await ctx.refreshTokens(tokens);
+      if (refreshed) {
+        tokens = refreshed;
+        session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
+      }
+    }
+    let me = await ctx.fetchMe(tokens);
+    if ((!me || !me.user_id) && tokens?.refreshToken) {
+      const refreshed = await ctx.refreshTokens(tokens);
+      if (refreshed) {
+        tokens = refreshed;
+        session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
+        me = await ctx.fetchMe(tokens);
+      }
+    }
+    return { me, tokens };
   };
 
   // ── Auth / config ───────────────────────────────────────────────────
@@ -471,15 +497,7 @@ export async function handleV1(request, url, ctx) {
 
   if (method === 'GET' && path === '/api/v1/auth/status') {
     if (!session) return finish({ loggedIn: false, me: null, accounts: [] });
-    let tokens = ctx.activeTokens(session);
-    if (tokens.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
-      const refreshed = await ctx.refreshTokens(tokens);
-      if (refreshed) {
-        tokens = refreshed;
-        session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
-      }
-    }
-    const me = await ctx.fetchMe(tokens);
+    const { me, tokens } = await fetchMeWithRefresh();
     if (me && me.user_id > 0 && session.active === ctx.LEGACY_KEY) {
       ctx.upsertAccount(session, me.user_id, tokens, me);
     } else if (me && me.user_id > 0 && session.accounts[session.active]) {
@@ -502,16 +520,8 @@ export async function handleV1(request, url, ctx) {
     const cookieSession = ctx.decodeSession(ctx.getCookie(request, ctx.SESSION_COOKIE));
     if (!cookieSession) return { error: fail(401, 'login_required', 'Chưa đăng nhập TuiVoz trên trình duyệt này.') };
     session = cookieSession;
-    let tokens = ctx.activeTokens(session);
-    if (tokens.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
-      const refreshed = await ctx.refreshTokens(tokens);
-      if (refreshed) {
-        tokens = refreshed;
-        session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
-      }
-    }
-    const me = await ctx.fetchMe(tokens);
-    if (!me || !me.user_id) return { error: fail(401, 'account_expired', 'Phiên đăng nhập đã hết hạn — hãy đăng nhập lại.') };
+    const { me, tokens } = await fetchMeWithRefresh();
+    if (!me || !me.user_id) return { error: fail(401, 'account_expired', 'Phiên đăng nhập đã hết hạn — hãy đăng nhập lại TuiVoz rồi quay lại trang này.') };
     if (session.active === ctx.LEGACY_KEY) ctx.upsertAccount(session, me.user_id, tokens, me);
     const extra = ctx.sessionFitsCookie(session) ? { 'Set-Cookie': ctx.sessionCookie(session) } : null;
     return { me, extra };
@@ -540,8 +550,16 @@ export async function handleV1(request, url, ctx) {
     if (!ctx.keyStoreConfigured()) {
       return fail(501, 'key_store_unconfigured', 'Server chưa cấu hình kho lưu trữ cho API key ổn định.');
     }
-    const key = await ctx.createStableKey(session, auth.me).catch(() => null);
-    if (!key) return fail(502, 'key_create_failed', 'Không tạo được API key — thử lại sau.');
+    let key = null;
+    let createError = '';
+    try {
+      key = await ctx.createStableKey(session, auth.me);
+    } catch (err) {
+      createError = String(err?.message || err);
+    }
+    if (!key) {
+      return fail(502, 'key_create_failed', 'Không tạo được API key — kho lưu trữ phía server đang lỗi.', createError ? { reason: createError } : undefined);
+    }
     return finish({ token: key, stable: true, has_key: true, me: auth.me }, 200, auth.extra);
   }
 

@@ -593,6 +593,14 @@ export function connectPage(origin) {
   const headers = { 'X-TuiVoz-Token-Page': '1' };
   const call = (path, method) => fetch(path, { method, headers, credentials: 'same-origin' })
     .then(async (res) => ({ res, payload: await res.json().catch(() => null) }));
+  const errorText = (res, payload, fallback) => {
+    const err = payload && payload.error;
+    if (!err) return fallback + ' (HTTP ' + (res ? res.status : '?') + ')';
+    let text = err.message || fallback;
+    if (err.code) text += ' [' + err.code + (err.status ? ' ' + err.status : '') + ']';
+    if (err.details && err.details.reason) text += ' — ' + err.details.reason;
+    return text;
+  };
   const showKey = (key) => {
     document.getElementById('key-box').hidden = !key;
     if (key) document.getElementById('token').value = key;
@@ -614,7 +622,7 @@ export function connectPage(origin) {
     .then(({ res, payload }) => {
       if (!res.ok || !payload || !payload.ok) {
         document.getElementById('login-card').hidden = false;
-        statusEl.textContent = '';
+        statusEl.textContent = errorText(res, payload, 'Chưa kiểm tra được phiên đăng nhập.');
         return;
       }
       render(payload.data);
@@ -625,7 +633,7 @@ export function connectPage(origin) {
     statusEl.textContent = 'Đang tạo key…';
     const { res, payload } = await call('/api/v1/auth/key', 'POST').catch(() => ({}));
     if (!res || !res.ok || !payload || !payload.ok) {
-      statusEl.textContent = 'Không tạo được key — thử lại sau.';
+      statusEl.textContent = errorText(res, payload, 'Không tạo được key.');
       return;
     }
     render(payload.data);
@@ -635,7 +643,7 @@ export function connectPage(origin) {
     if (!confirm('Thu hồi API key? Muse sẽ không gọi TuiVoz được nữa cho tới khi bạn tạo key mới.')) return;
     const { res, payload } = await call('/api/v1/auth/key/revoke', 'POST').catch(() => ({}));
     if (!res || !res.ok || !payload || !payload.ok) {
-      statusEl.textContent = 'Không thu hồi được key — thử lại sau.';
+      statusEl.textContent = errorText(res, payload, 'Không thu hồi được key.');
       return;
     }
     showKey(null);

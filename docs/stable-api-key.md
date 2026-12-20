@@ -162,7 +162,8 @@ kho đã cấu hình — đây là thay đổi có chủ đích, đã ghi trong 
 | Muse báo `unauthorized` dù key không đổi | Key đã bị thay/thu hồi, user đăng xuất TuiVoz, hoặc `TUIVOZ_KEY_SECRET` bị đổi. Vào `/connect-muse` tạo key mới, dán lại vào Secure Vault. |
 | `/connect-muse` hiện token tạm thay vì nút tạo key | Kho/secret chưa cấu hình hoặc deployment chưa nhận env mới. Kiểm tra `BLOB_READ_WRITE_TOKEN` (hoặc `KV_REST_API_*`) + `TUIVOZ_KEY_SECRET`, redeploy. |
 | Tạo key trả 501 `key_store_unconfigured` | Như trên. |
-| Tạo key trả 502 `key_create_failed` | Kho lỗi khi ghi (Blob/KV down, token kho sai). Kiểm tra store còn connect với project không. |
+| Tạo key trả 502 `key_create_failed` | Kho lỗi khi ghi (Blob/KV down, token kho sai). Kiểm tra store còn connect với project không. `details.reason` cho biết bước/status lỗi (vd `blob_put_failed_403`); trang connect hiện luôn message/code/reason. |
+| Bấm tạo key báo `account_expired` dù web vẫn đăng nhập | Access token trong cookie đã invalid trước `expiresAt` (refresh rotate ở phía khác). Server tự refresh-retry một lần (§7.30); vẫn lỗi nghĩa là refresh token cũng chết — đăng nhập lại TuiVoz rồi tạo key. Lưu ý key chia sẻ grant với cookie web: đăng nhập lại web làm session phía server hết hiệu lực, phải tạo key mới sau đó. |
 | Muốn chuyển Blob → KV | Set env KV rồi redeploy; key cũ trong Blob không tự migrate, user tạo key mới một lần. |
 
 ## 8. Cho agent Muse dùng connector này
