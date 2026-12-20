@@ -1069,7 +1069,13 @@ async function handleRequest(request) {
 // any rotated session in the response is persisted back under the same key.
 export default async function handler(request) {
   const token = bearerToken(request);
-  if (!isStableKey(token)) return handleRequest(request);
+  if (!isStableKey(token)) {
+    // x-tuivoz-key-hash is internal: never trust a client-supplied value.
+    if (!request.headers.has('x-tuivoz-key-hash')) return handleRequest(request);
+    const headers = new Headers(request.headers);
+    headers.delete('x-tuivoz-key-hash');
+    return handleRequest(new Request(request, { headers }));
+  }
   const resolved = await resolveStableKey(token);
   if (!resolved) {
     return json(
