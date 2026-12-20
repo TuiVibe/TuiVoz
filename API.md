@@ -349,24 +349,32 @@ connectors.
   Results are trimmed for LLM context (IDs, titles, usernames, dates, BBCode message text;
   no `message_parsed`/avatars), and failures come back as MCP tool errors (`isError: true`).
 
-### Getting a session token (web)
+### Getting a stable API key (web)
 
-Muse cannot complete the `vozma26://oauth` custom-scheme redirect, so the token is minted
-from the normal web login instead:
+Muse cannot complete the `vozma26://oauth` custom-scheme redirect, and a static
+client cannot persist a rotated session token, so `/connect-muse` issues a
+**stable API key** (`tvk_…`) instead. The voz session is kept server-side
+(Upstash/Vercel KV REST via `KV_REST_API_URL`/`KV_REST_API_TOKEN` or
+`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`, else private Vercel Blob
+via `BLOB_READ_WRITE_TOKEN`), AES-GCM encrypted with `TUIVOZ_KEY_SECRET`, keyed
+by the SHA-256 hash of the key. Every refresh updates the stored session, so
+the key never needs re-copying. Without storage/secret env the page falls back
+to the old stateless session token, and old stateless tokens keep working.
 
 1. Log in to TuiVoz in a browser (one-tap OAuth as usual).
-2. Open `https://<your-tuivoz-host>/connect-muse` and copy the session token shown.
-3. In Muse, add the MCP server URL above and paste the token into the Secure Vault as a
-   Bearer API key (`Authorization: Bearer <token>`).
+2. Open `https://<your-tuivoz-host>/connect-muse`, click **Tạo API key mới**, copy the key (shown once).
+3. In Muse, add the MCP server URL above and paste the key into the Secure Vault as a
+   Bearer API key (`Authorization: Bearer <key>`).
 
-Public reads (stats/nodes/threads/thread/search) work without a token; alerts, DMs and
-posting need one. The token is the same stateless session as the web cookie — treat it like
-a password, and log out of TuiVoz to revoke it. If Muse later reports auth errors (token
-rotated on refresh), re-copy a fresh token from `/connect-muse`.
+Public reads (stats/nodes/threads/thread/search) work without a key; alerts, DMs and
+posting need one. Treat the key like a password. Creating a new key revokes the old
+one; **Thu hồi key** on the page deletes it, and logging out of TuiVoz revokes the
+underlying voz refresh token.
 
-Under the hood the page calls `GET /api/v1/auth/token`, which only accepts the
-`voz_session` login cookie plus header `X-TuiVoz-Token-Page: 1` (bearer tokens are refused,
-so a leaked token cannot re-mint itself).
+Under the hood the page calls `GET /api/v1/auth/token` (status), `POST /api/v1/auth/key`
+(create/replace) and `POST /api/v1/auth/key/revoke`, which only accept the
+`voz_session` login cookie plus header `X-TuiVoz-Token-Page: 1` (bearer tokens/keys
+are refused, so a leaked key cannot re-mint itself).
 
 ---
 
