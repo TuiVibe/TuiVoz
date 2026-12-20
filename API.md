@@ -345,7 +345,7 @@ connectors.
 - **OpenAPI**: `GET /api/openapi.json` (OpenAPI 3.1, bearer security scheme).
 - **Tools**: `forum_stats`, `list_nodes`, `list_threads`, `list_forum_threads`, `get_thread`,
   `search`, `get_me`, `list_alerts`, `list_conversations`, `get_conversation`,
-  `reply_to_thread`, `create_thread`, `react_to_post`. Read tools carry `readOnlyHint: true`.
+  `reply_to_thread`, `create_thread`, `react_to_post`, `get_profile_post`, `comment_profile_post`. Read tools carry `readOnlyHint: true`.
   Results are trimmed for LLM context (IDs, titles, usernames, dates, BBCode message text;
   no `message_parsed`/avatars), and failures come back as MCP tool errors (`isError: true`).
 
