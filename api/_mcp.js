@@ -602,6 +602,7 @@ export function connectPage(origin) {
     document.getElementById('who').textContent =
       'Tài khoản: ' + (data.me && data.me.username ? data.me.username : '(không rõ)');
     document.getElementById('revoke').hidden = !data.has_key;
+    document.getElementById('create').hidden = !data.stable;
     document.getElementById('key-state').textContent = data.stable
       ? (data.has_key
         ? 'Đã có API key ổn định. Tạo key mới sẽ huỷ key cũ (Muse sẽ cần key mới).'

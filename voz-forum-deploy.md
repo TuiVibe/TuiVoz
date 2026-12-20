@@ -396,3 +396,6 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 
 ### §7.27 Docs stable API key cho agent
 - Thêm `docs/stable-api-key.md`: giải thích cơ chế key ổn định/session phía server, cấu hình Vercel (Blob private/KV + `TUIVOZ_KEY_SECRET`), endpoint quản lý key, quy tắc bảo mật và sự cố thường gặp; `AGENTS.md` rule 6 trỏ vào file này trước khi sửa auth/kho/env.
+
+### §7.28 Connect page khi chưa bật kho key
+- Triệu chứng: deploy không có Blob/KV + `TUIVOZ_KEY_SECRET` thì stable key tắt, API cũ không ảnh hưởng, nhưng `/connect-muse` vẫn hiện nút tạo key và bấm vào báo lỗi 501. Fix: `render()` trong `api/_mcp.js` ẩn nút tạo key khi `stable: false`, chỉ hiện token tạm.
