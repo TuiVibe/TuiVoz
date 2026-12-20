@@ -28,6 +28,7 @@ const SCOPES = [
   'user:read',
   'user:write',
   'profile_post:read',
+  'profile_post:write',
   'search:read',
   'search:write',
   'attachment:read',
