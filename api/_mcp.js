@@ -410,7 +410,7 @@ function publicTool(tool) {
 function makeCaller(request, url, ctx) {
   return async (method, path, body) => {
     const headers = new Headers({ Accept: 'application/json' });
-    for (const name of ['authorization', 'x-voz-session']) {
+    for (const name of ['authorization', 'x-voz-session', 'x-tuivoz-key-hash']) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
@@ -471,7 +471,7 @@ async function handleRpc(request, url, ctx, msg) {
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions: 'TuiVoz MCP: read and post on voz.vn. Public reads work without auth; '
-            + 'account tools need Authorization: Bearer <sessionToken> from the /connect-muse page.',
+            + 'account tools need Authorization: Bearer <stable API key> from the /connect-muse page.',
         });
       }
       case 'ping':
@@ -553,8 +553,8 @@ export function connectPage(origin) {
 <body>
 <main>
   <h1>Kết nối Muse với TuiVoz</h1>
-  <p class="muted">Trang này cấp <b>session token</b> của tài khoản voz đang đăng nhập trên trình duyệt này,
-  để Muse (hoặc client MCP/API khác) gọi TuiVoz thay bạn.</p>
+  <p class="muted">Trang này cấp <b>API key ổn định</b> cho tài khoản voz đang đăng nhập trên trình duyệt này,
+  để Muse (hoặc client MCP/API khác) gọi TuiVoz thay bạn. Key không đổi khi phiên voz tự làm mới.</p>
 
   <div class="card" id="login-card" hidden>
     <p>Bạn chưa đăng nhập TuiVoz trên trình duyệt này.</p>
@@ -564,18 +564,24 @@ export function connectPage(origin) {
 
   <div class="card" id="token-card" hidden>
     <p id="who"></p>
-    <label for="token">Session token (Bearer):</label>
-    <textarea id="token" readonly autocomplete="off" spellcheck="false"></textarea>
-    <button id="copy" type="button">Sao chép token</button>
-    <p class="warn">⚠️ Token này tương đương mật khẩu đăng nhập voz của bạn (đọc/ghi bài, DM, thông báo).
-    Chỉ dán vào Secure Vault của Muse, không chia sẻ cho ai khác. Muốn thu hồi: đăng xuất TuiVoz.</p>
+    <p class="muted" id="key-state"></p>
+    <div id="key-box" hidden>
+      <label for="token">API key (Bearer) — chỉ hiện lần này:</label>
+      <textarea id="token" readonly autocomplete="off" spellcheck="false"></textarea>
+      <button id="copy" type="button">Sao chép key</button>
+    </div>
+    <button id="create" type="button">Tạo API key mới</button>
+    <button id="revoke" type="button" hidden>Thu hồi key</button>
+    <p class="warn">⚠️ Key này tương đương mật khẩu đăng nhập voz của bạn (đọc/ghi bài, DM, thông báo).
+    Chỉ dán vào Secure Vault của Muse, không chia sẻ cho ai khác. Tạo key mới sẽ huỷ key cũ;
+    muốn thu hồi hẳn thì bấm Thu hồi key hoặc đăng xuất TuiVoz.</p>
   </div>
 
   <div class="card">
     <p><b>Cách kết nối Muse:</b></p>
     <ol>
       <li>MCP endpoint: <code>${mcpUrl}</code> (Streamable HTTP)</li>
-      <li>Auth: API key dạng Bearer header <code>Authorization: Bearer &lt;token&gt;</code> — dán token ở trên vào Secure Vault khi Muse hỏi.</li>
+      <li>Auth: API key dạng Bearer header <code>Authorization: Bearer &lt;key&gt;</code> — dán key ở trên vào Secure Vault khi Muse hỏi. Chỉ cần dán một lần.</li>
       <li>Không có token vẫn đọc được bài công khai (stats/nodes/threads); có token mới dùng được alerts, DM, đăng bài.</li>
     </ol>
     <p class="muted">Tài liệu API: <a href="/api/openapi.json">/api/openapi.json</a></p>
@@ -584,31 +590,66 @@ export function connectPage(origin) {
 </main>
 <script>
   const statusEl = document.getElementById('status');
-  fetch('/api/v1/auth/token', { headers: { 'X-TuiVoz-Token-Page': '1' }, credentials: 'same-origin' })
-    .then(async (res) => {
-      const payload = await res.json().catch(() => null);
+  const headers = { 'X-TuiVoz-Token-Page': '1' };
+  const call = (path, method) => fetch(path, { method, headers, credentials: 'same-origin' })
+    .then(async (res) => ({ res, payload: await res.json().catch(() => null) }));
+  const showKey = (key) => {
+    document.getElementById('key-box').hidden = !key;
+    if (key) document.getElementById('token').value = key;
+  };
+  const render = (data) => {
+    document.getElementById('token-card').hidden = false;
+    document.getElementById('who').textContent =
+      'Tài khoản: ' + (data.me && data.me.username ? data.me.username : '(không rõ)');
+    document.getElementById('revoke').hidden = !data.has_key;
+    document.getElementById('key-state').textContent = data.stable
+      ? (data.has_key
+        ? 'Đã có API key ổn định. Tạo key mới sẽ huỷ key cũ (Muse sẽ cần key mới).'
+        : 'Chưa có API key. Bấm nút dưới để tạo.')
+      : 'Server chưa bật kho lưu trữ: key bên dưới là session token tạm, sẽ hết hạn sau vài giờ.';
+    if (data.token) showKey(data.token);
+  };
+  call('/api/v1/auth/token', 'GET')
+    .then(({ res, payload }) => {
       if (!res.ok || !payload || !payload.ok) {
         document.getElementById('login-card').hidden = false;
         statusEl.textContent = '';
         return;
       }
-      const data = payload.data;
-      document.getElementById('token-card').hidden = false;
-      document.getElementById('who').textContent =
-        'Tài khoản: ' + (data.me && data.me.username ? data.me.username : '(không rõ)');
-      document.getElementById('token').value = data.token;
+      render(payload.data);
       statusEl.textContent = '';
     })
     .catch(() => { statusEl.textContent = 'Không gọi được API — thử tải lại trang.'; });
+  document.getElementById('create').addEventListener('click', async () => {
+    statusEl.textContent = 'Đang tạo key…';
+    const { res, payload } = await call('/api/v1/auth/key', 'POST').catch(() => ({}));
+    if (!res || !res.ok || !payload || !payload.ok) {
+      statusEl.textContent = 'Không tạo được key — thử lại sau.';
+      return;
+    }
+    render(payload.data);
+    statusEl.textContent = 'Đã tạo key mới. Hãy sao chép và dán vào Secure Vault của Muse ngay, key chỉ hiện lần này.';
+  });
+  document.getElementById('revoke').addEventListener('click', async () => {
+    if (!confirm('Thu hồi API key? Muse sẽ không gọi TuiVoz được nữa cho tới khi bạn tạo key mới.')) return;
+    const { res, payload } = await call('/api/v1/auth/key/revoke', 'POST').catch(() => ({}));
+    if (!res || !res.ok || !payload || !payload.ok) {
+      statusEl.textContent = 'Không thu hồi được key — thử lại sau.';
+      return;
+    }
+    showKey(null);
+    render(payload.data);
+    statusEl.textContent = 'Đã thu hồi key.';
+  });
   document.getElementById('copy').addEventListener('click', async () => {
     const box = document.getElementById('token');
     box.select();
     try {
       await navigator.clipboard.writeText(box.value);
-      statusEl.textContent = 'Đã sao chép token.';
+      statusEl.textContent = 'Đã sao chép key.';
     } catch {
       document.execCommand('copy');
-      statusEl.textContent = 'Đã sao chép token.';
+      statusEl.textContent = 'Đã sao chép key.';
     }
   });
 </script>
