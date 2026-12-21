@@ -693,6 +693,24 @@ async function handleRequest(request) {
     return json(openApiSpec(url.origin), { headers });
   }
 
+  // Deployment self-check: an old deploy 404s here, a current one reports
+  // which Muse-facing surfaces are live and whether stable keys are on.
+  if (path === '/api/health' && request.method === 'GET') {
+    const headers = new Headers(corsHeaders(request));
+    headers.set('Cache-Control', 'no-store');
+    return json({
+      ok: true,
+      data: {
+        service: 'tuivoz',
+        apiV1: true,
+        mcp: { endpoint: `${url.origin}/api/mcp`, transport: 'streamable-http' },
+        openapi: `${url.origin}/api/openapi.json`,
+        connectMuse: `${url.origin}/connect-muse`,
+        stableKeyConfigured: keyStoreConfigured(),
+      },
+    }, { headers });
+  }
+
   // Token page for Muse; vercel.json rewrites /connect-muse here.
   if ((path === '/api/connect-muse' || path === '/connect-muse') && request.method === 'GET') {
     return connectPage(url.origin);

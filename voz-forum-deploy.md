@@ -40,7 +40,7 @@ TuiVoz/
 
 | File | Vai trò |
 |---|---|
-| `api/handler.js` | Route: `/api/oauth/*` (exchange/status/logout/refresh, cookie `voz_session` Base64URL); `/api/v1/*` JSON API cho mobile/Android (xem `api/v1.js` + `API.md`); `/api/xf/*` proxy XenForo (Bearer nếu login, fallback `XF-Api-Key` guest; retry refresh khi 401; hỗ trợ multipart); `/api/pik/upload` → pik.vn; `/api/image-download` (bypass Cloudflare, Range cho GIF); `/api/attachment-download?id=[&name=]` (voz.vn `/attachments/<id>/` trả **403 guest**, phải tải server-side: metadata → `direct_url` → stream; `?name=` → `inline` cho `<img>`/lightbox, ngược lại `attachment`); `/api/xf/imgur/*`; `/api/xf/douyin`; `/api/xf/oembed`; `/api/forum/*` full-page voz.vn proxy (login/`xf_session`/push — §7.7); scrape `/p/:id/reactions` (cache 60s). |
+| `api/handler.js` | Route: `/api/oauth/*` (exchange/status/logout/refresh, cookie `voz_session` Base64URL); `/api/v1/*` JSON API cho mobile/Android (xem `api/v1.js` + `API.md`); `/api/health` self-check deploy (apiV1/mcp/stableKeyConfigured); `/api/xf/*` proxy XenForo (Bearer nếu login, fallback `XF-Api-Key` guest; retry refresh khi 401; hỗ trợ multipart); `/api/pik/upload` → pik.vn; `/api/image-download` (bypass Cloudflare, Range cho GIF); `/api/attachment-download?id=[&name=]` (voz.vn `/attachments/<id>/` trả **403 guest**, phải tải server-side: metadata → `direct_url` → stream; `?name=` → `inline` cho `<img>`/lightbox, ngược lại `attachment`); `/api/xf/imgur/*`; `/api/xf/douyin`; `/api/xf/oembed`; `/api/forum/*` full-page voz.vn proxy (login/`xf_session`/push — §7.7); scrape `/p/:id/reactions` (cache 60s). |
 | `api/_v1.js` | JSON API v1 cho Android/native: envelope `{ok,data}` / `{ok:false,error}`; auth OAuth PKCE (`/api/v1/auth/*`, bearer token + `X-Voz-Session`), forums/threads/posts/reactions/DM/alerts/users/search/attachments/media; tài liệu đầy đủ ở `API.md`. |
 | `api/_mcp.js` | MCP server Streamable HTTP stateless tại `POST /api/mcp` (JSON-RPC: initialize/ping/tools/list/tools/call, notification → 202, GET → 405) cho Muse/AI agent; tool wrap `handleV1` nội bộ, forward `Authorization` của caller, trim payload cho LLM. Kèm trang `/connect-muse` cấp API key ổn định từ cookie web (xem §7.23, §7.26). |
 | `api/_keys.js` | API key ổn định `tvk_…` cho Muse: session voz lưu phía server (KV REST hoặc Vercel Blob private), mã hoá AES-GCM bằng `TUIVOZ_KEY_SECRET`, khoá theo SHA-256 của key; refresh cập nhật kho nên key không hết hạn theo vòng rotate (§7.26). |
@@ -418,3 +418,7 @@ Triệu chứng: gửi trả lời (thread DM tường) xong thanh đỏ `#app.i
 
 ### §7.33 Docs: Upstash Redis là kho khuyến nghị cho stable key
 - `docs/stable-api-key.md` mục 4.1 viết lại: Upstash Redis (cài qua Vercel Storage, env `KV_REST_API_*`, redeploy, tạo key mới) là cách khuyến nghị + đang dùng ở production; Blob hạ xuống thay thế kèm cảnh báo quota Hobby. `API.md` đồng bộ.
+
+### §7.34 Endpoint self-check deploy cho Muse
+- Triệu chứng: deployment cũ (vd tuivoz-two) 404 cả `/api/v1/*`, `/api/mcp`, `/api/openapi.json` mà khó phân biệt với lỗi env kho key. Fix: `GET /api/health` trong `api/handler.js` trả `{ok,data:{service,apiV1,mcp,openapi,connectMuse,stableKeyConfigured}}`, no-store, không auth, không lộ secret.
+- Verify: `node --check api/handler.js`; dev-server local `/api/health` 200, `stableKeyConfigured:false` khi thiếu env.

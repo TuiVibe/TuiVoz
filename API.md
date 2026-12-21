@@ -343,6 +343,10 @@ connectors.
   JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`; notifications → HTTP 202;
   protocol versions `2025-11-25` / `2025-06-18` / `2025-03-26`). No SSE stream: `GET` → 405.
 - **OpenAPI**: `GET /api/openapi.json` (OpenAPI 3.1, bearer security scheme).
+- **Deployment check**: `GET /api/health` → `{ok:true,data:{service,apiV1,mcp,openapi,connectMuse,stableKeyConfigured}}`.
+  Use it after redeploying: an old deployment 404s here (and on `/api/v1/*` / `/api/mcp`),
+  and `stableKeyConfigured:false` means the key store env (Upstash KV/Blob +
+  `TUIVOZ_KEY_SECRET`) is missing on that deployment.
 - **Tools**: `forum_stats`, `list_nodes`, `list_threads`, `list_forum_threads`, `get_thread`,
   `search`, `get_me`, `list_alerts`, `list_conversations`, `get_conversation`,
   `reply_to_thread`, `create_thread`, `react_to_post`, `get_profile_post`, `comment_profile_post`. Read tools carry `readOnlyHint: true`.
