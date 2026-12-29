@@ -15,6 +15,7 @@ import {
   BANNED_USER_MODES, BANNED_USERS_LABELS, BANNED_USERS_HELP,
   setFullNumbers, FULL_NUMBERS_MODES, FULL_NUMBERS_LABELS,
   DATA_SAVING_MODES, DATA_SAVING_LABELS, DATA_SAVING_HELP,
+  setApiSource, API_SOURCE_MODES, API_SOURCE_LABELS, API_SOURCE_HELP,
   THEME_MODES, THEME_LABELS, FONTS, FONT_LABELS,
   FONT_SCALE_MIN, FONT_SCALE_MAX, FONT_SCALE_STEP,
 } from '../lib/settings.js';
@@ -186,7 +187,7 @@ function tabsHtml(active) {
 }
 
 function settingsHtml(active = settingsTabFromHash()) {
-  const { navShortcuts, infiniteScroll, theme, font, postSize, uiSize, imageDownload, imageOptimize, postScreenshot, staticAvatars, bannedUsers, fullNumbers, dataSaving, vozSupport, pushEnabled, reactorNames, proxyImages, autoHideChrome, mergeShortcuts, anonMode, anonMimic, anonHideReply } = loadSettings();
+  const { navShortcuts, infiniteScroll, theme, font, postSize, uiSize, imageDownload, imageOptimize, postScreenshot, staticAvatars, bannedUsers, fullNumbers, dataSaving, vozSupport, pushEnabled, reactorNames, proxyImages, autoHideChrome, mergeShortcuts, anonMode, anonMimic, anonHideReply, apiSource } = loadSettings();
   const albums = getAlbums();
   return `<div class="block settings-block">
       <h1 class="block-header">Cài đặt</h1>
@@ -213,6 +214,13 @@ function settingsHtml(active = settingsTabFromHash()) {
           <h3 class="settings-subhead">Tiết kiệm dữ liệu</h3>
           <p class="formHint">Giảm dữ liệu tiêu thụ khi đọc: dừng đếm thông báo nền, nhúng video chỉ tải khi bấm (YouTube, TikTok, Facebook, Vimeo, Douyin), danh sách cảm xúc hiện số đếm thay vì tải tên từng người, không kiểm tra ảnh đại diện động, không tự nối trang trước khi cần, không gửi số liệu thống kê.</p>
           ${optionCards('data-saving', DATA_SAVING_MODES, DATA_SAVING_LABELS, DATA_SAVING_HELP, dataSaving)}
+          <h3 class="settings-subhead">Hệ thống call API</h3>
+          <p class="formHint">Chọn cách TuiVoz lấy dữ liệu từ voz.vn khi REST API thất bại (bị Cloudflare chặn).</p>
+          ${optionCards('api-source', API_SOURCE_MODES, API_SOURCE_LABELS, API_SOURCE_HELP, apiSource)}
+          <p class="formHint" id="api-source-status" aria-live="polite"></p>
+          <div class="formRow">
+            <button type="button" class="button" id="api-source-retry">Thử lại API ngay</button>
+          </div>
           <h3 class="settings-subhead">Hiện thị số liệu không rút gọn</h3>
           <p class="formHint">voz.vn rút gọn số liệu (13K, 1M) và thời gian tương đối (3 giờ trước). Bật mục này để thấy số đầy đủ và mốc thời gian chính xác.</p>
           ${optionCards('full-numbers', FULL_NUMBERS_MODES, FULL_NUMBERS_LABELS, FULL_NUMBERS_HELP, fullNumbers)}
@@ -943,6 +951,50 @@ function openAlbumEditor(albumId, onChange) {
   });
 }
 
+// Status line + "Thử lại API ngay" for the Hệ thống call API setting.
+function wireApiSourceStatus() {
+  const statusEl = document.getElementById('api-source-status');
+  const retryBtn = document.getElementById('api-source-retry');
+  if (!statusEl) return () => {};
+  const render = (data) => {
+    if (!data) {
+      statusEl.textContent = '';
+      return;
+    }
+    const retry = Number(data.retryAfterSeconds) || 0;
+    if (data.active === 'scrape') {
+      const hours = Math.max(1, Math.round(retry / 3600));
+      statusEl.textContent = `REST API voz.vn đang bị chặn (HTTP ${data.lastRestStatus || 403}) — tự thử lại sau ${hours} giờ.`;
+    } else {
+      statusEl.textContent = 'Đang dùng REST API voz.vn.';
+    }
+  };
+  const refresh = async () => {
+    try {
+      const res = await fetch('/api/v1/source', { credentials: 'same-origin' });
+      const payload = await res.json();
+      render(payload && payload.ok ? payload.data : null);
+    } catch {
+      render(null);
+    }
+  };
+  refresh();
+  retryBtn?.addEventListener('click', async () => {
+    retryBtn.disabled = true;
+    try {
+      const res = await fetch('/api/v1/source/reset', { method: 'POST', credentials: 'same-origin' });
+      const payload = await res.json();
+      render(payload && payload.ok ? payload.data : null);
+      toast('Đã xoá bộ đếm chờ — lần tải tới sẽ thử lại REST API voz.vn');
+    } catch {
+      toast('Không đặt lại được trạng thái API', true);
+    } finally {
+      retryBtn.disabled = false;
+    }
+  });
+  return refresh;
+}
+
 // Async enable/disable — errors map to a hint line so the checkbox can revert.
 async function wirePushToggle() {
   const box = document.getElementById('push-enabled');
@@ -1075,6 +1127,12 @@ export function viewSettings() {
     toast(`Hỗ trợ tăng điểm voz: ${enabled ? 'Bật' : 'Tắt'}`);
   });
   wirePushToggle();
+  const refreshApiSourceStatus = wireApiSourceStatus();
+  wireOptionGroup('api-source', (value) => {
+    setApiSource(value);
+    toast(`Hệ thống call API: ${API_SOURCE_LABELS[value]}`);
+    refreshApiSourceStatus();
+  });
   wireOptionGroup('data-saving', (value) => {
     setDataSaving(value);
     toast(`Tiết kiệm dữ liệu: ${DATA_SAVING_LABELS[value]}`);

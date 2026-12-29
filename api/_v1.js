@@ -1,5 +1,7 @@
 /** JSON API v1 for native/mobile clients (wraps XenForo upstream + auth). */
 
+import { resolveTransport, noteRestSuccess, noteRestResponse, noteRestFailure, scrapeCall, resolveSourceMode, sourceStatus, resetSourceBreaker } from './_source.js';
+
 const REACTOR_CACHE = new Map();
 const REACTOR_TTL = 60_000;
 const FORUM_CSRF = { value: '', t: 0 };
@@ -233,9 +235,13 @@ function upstreamFailure(fail, res, fallback = 'upstream_error') {
   return fail(res.status || 502, code, message, details);
 }
 
-async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json, rawBody, contentType } = {}) {
+async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json, rawBody, contentType } = {}, request = null) {
   const qs = encodeQuery(query).toString();
   const target = `${ctx.API_BASE}${xfPath}${qs ? `?${qs}` : ''}`;
+  const transport = resolveTransport(request);
+  if (!transport.rest) {
+    return scrapeCall({ request, xfPath, query, site: ctx.SITE, method });
+  }
   let payloadBody;
   let payloadType = null;
   if (rawBody !== undefined) {
@@ -268,6 +274,10 @@ async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json,
   try {
     upstream = await send(tokens);
   } catch (err) {
+    if (transport.mode === 'auto') {
+      noteRestFailure('transient', 502);
+      return scrapeCall({ request, xfPath, query, site: ctx.SITE, method });
+    }
     return { ok: false, status: 502, payload: { error: 'upstream_unreachable', detail: String(err?.message || err) } };
   }
   if (upstream.status === 401 && tokens) {
@@ -280,6 +290,10 @@ async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json,
       try {
         upstream = await send(tokens);
       } catch (err) {
+        if (transport.mode === 'auto') {
+          noteRestFailure('transient', 502);
+          return scrapeCall({ request, xfPath, query, site: ctx.SITE, method });
+        }
         return { ok: false, status: 502, payload: { error: 'upstream_unreachable', detail: String(err?.message || err) } };
       }
     }
@@ -291,7 +305,15 @@ async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json,
   } catch {
     payload = { raw: text.slice(0, 1000) };
   }
-  return { ok: upstream.ok, status: upstream.status, payload };
+  if (!upstream.ok) {
+    const kind = noteRestResponse(upstream.status, text);
+    if (transport.mode === 'auto' && kind) {
+      return scrapeCall({ request, xfPath, query, site: ctx.SITE, method });
+    }
+    return { ok: false, status: upstream.status, payload, source: 'rest' };
+  }
+  noteRestSuccess();
+  return { ok: true, status: upstream.status, payload, source: 'rest' };
 }
 
 function decodeEntities(value) {
@@ -376,9 +398,9 @@ export async function handleV1(request, url, ctx) {
     return ctx.json({ ok: false, error }, { status, headers });
   };
   const forward = async (xfPath, opts) => {
-    const res = await callXf(ctx, session, xfPath, opts);
+    const res = await callXf(ctx, session, xfPath, opts, request);
     if (!res.ok) return upstreamFailure(fail, res);
-    return finish(res.payload);
+    return finish(res.payload, 200, res.source ? { 'X-TuiVoz-Source': res.source } : null);
   };
   const bodyOrFail = async () => {
     const body = await readBody(request);
@@ -395,17 +417,25 @@ export async function handleV1(request, url, ctx) {
         session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
       }
     }
-    let me = await ctx.fetchMe(tokens);
+    let me = await ctx.fetchMe(tokens, request, session);
     if ((!me || !me.user_id) && tokens?.refreshToken) {
       const refreshed = await ctx.refreshTokens(tokens);
       if (refreshed) {
         tokens = refreshed;
         session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
-        me = await ctx.fetchMe(tokens);
+        me = await ctx.fetchMe(tokens, request, session);
       }
     }
     return { me, tokens };
   };
+
+  if (method === 'GET' && path === '/api/v1/source') {
+    return finish({ mode: resolveSourceMode(request), ...sourceStatus() });
+  }
+  if (method === 'POST' && path === '/api/v1/source/reset') {
+    resetSourceBreaker();
+    return finish({ mode: resolveSourceMode(request), ...sourceStatus() });
+  }
 
   // ── Auth / config ───────────────────────────────────────────────────
   if (method === 'GET' && path === '/api/v1/config') {
@@ -478,7 +508,7 @@ export async function handleV1(request, url, ctx) {
     if (!code || !verifier) return fail(400, 'missing_code_or_verifier', 'Thiếu code hoặc verifier.');
     const result = await ctx.exchangeCode(code, verifier);
     if (result.error) return fail(400, result.error, 'Đổi code lấy token thất bại.', result.detail);
-    const me = await ctx.fetchMe(result.tokens);
+    const me = await ctx.fetchMe(result.tokens, request, null);
     if (!me || !me.user_id) return fail(400, 'exchange_failed', 'Không đọc được thông tin tài khoản sau khi đổi token.');
     const next = session || { active: null, accounts: {} };
     if (!next.accounts[me.user_id] && Object.keys(next.accounts).length >= ctx.MAX_ACCOUNTS) {
@@ -496,7 +526,12 @@ export async function handleV1(request, url, ctx) {
   }
 
   if (method === 'GET' && path === '/api/v1/auth/status') {
-    if (!session) return finish({ loggedIn: false, me: null, accounts: [] });
+    if (!session) {
+      // Forum-only login (via /forum/login/): no OAuth session, xf_* cookies only.
+      const forumMe = await ctx.fetchMe(null, request, null);
+      if (forumMe && forumMe.user_id > 0) return finish({ loggedIn: true, me: forumMe, accounts: [] });
+      return finish({ loggedIn: false, me: null, accounts: [] });
+    }
     const { me, tokens } = await fetchMeWithRefresh();
     if (me && me.user_id > 0 && session.active === ctx.LEGACY_KEY) {
       ctx.upsertAccount(session, me.user_id, tokens, me);
@@ -553,7 +588,7 @@ export async function handleV1(request, url, ctx) {
     let key = null;
     let createError = '';
     try {
-      key = await ctx.createStableKey(session, auth.me);
+      key = await ctx.createStableKey(session, auth.me, { forumCookie: forumCookieHeader(request) });
     } catch (err) {
       createError = String(err?.message || err);
     }
@@ -584,7 +619,7 @@ export async function handleV1(request, url, ctx) {
         session.accounts[key] = tokens;
       }
     }
-    const me = await ctx.fetchMe(tokens);
+    const me = await ctx.fetchMe(tokens, request, session);
     if (!me || !me.user_id) return fail(401, 'account_expired', 'Phiên tài khoản này đã hết hạn — cần đăng nhập lại.');
     session.accounts[key] = { ...session.accounts[key], ...ctx.slimIdentity(me) };
     const data = { token: ctx.sessionToken(session), me, accounts: accountList(ctx, session) };
@@ -771,7 +806,7 @@ export async function handleV1(request, url, ctx) {
       return fail(400, 'invalid_content_type', 'Cần multipart/form-data (key + attachment).');
     }
     const rawBody = await request.arrayBuffer();
-    const res = await callXf(ctx, session, '/attachments', { method: 'POST', rawBody, contentType });
+    const res = await callXf(ctx, session, '/attachments', { method: 'POST', rawBody, contentType }, request);
     if (!res.ok) return upstreamFailure(fail, res);
     return finish(res.payload);
   }

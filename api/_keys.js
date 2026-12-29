@@ -206,6 +206,9 @@ async function writeRecord(hash, session, meta) {
     created_at: meta.created_at || now,
     updated_at: now,
   };
+  // Forum session cookie (HTML scrape fallback) stays sealed like the session.
+  const forum = meta.forum_cookie ? await encryptSession({ cookie: meta.forum_cookie }) : meta.forum;
+  if (forum) record.forum = forum;
   await storeSet(keyRecordId(hash), JSON.stringify(record));
   return record;
 }
@@ -220,14 +223,14 @@ export async function hasStableKey(userId) {
 }
 
 // Create (or replace) the stable key for a user; the key is shown once.
-export async function createStableKey(session, me) {
+export async function createStableKey(session, me, extra = {}) {
   if (!keyStoreConfigured()) return null;
   const userId = me?.user_id;
   if (!userId) return null;
   const previousHash = await storeGet(userIndexId(userId)).catch(() => null);
   const key = `tvk_${b64u(crypto.getRandomValues(new Uint8Array(32)))}`;
   const hash = await sha256Hex(key);
-  await writeRecord(hash, session, { user_id: userId, username: me.username });
+  await writeRecord(hash, session, { user_id: userId, username: me.username, forum_cookie: extra?.forumCookie || '' });
   await storeSet(userIndexId(userId), hash);
   if (previousHash && previousHash !== hash) {
     resolveCache.delete(previousHash);
@@ -279,5 +282,16 @@ export async function persistKeySession(hash, session) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// Forum cookies saved with the key (HTML scrape fallback); never returned to clients.
+export async function readKeyForumCookie(record) {
+  if (!record?.forum) return '';
+  try {
+    const data = await decryptSession(record.forum);
+    return typeof data?.cookie === 'string' ? data.cookie : '';
+  } catch {
+    return '';
   }
 }

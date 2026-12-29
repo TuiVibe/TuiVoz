@@ -3,8 +3,10 @@
 import { handleV1 } from './_v1.js';
 import { handleMcp, connectPage } from './_mcp.js';
 import { openApiSpec } from './_openapi.js';
+import { resolveTransport, noteRestSuccess, noteRestResponse, noteRestFailure, scrapeCall, sourceHeaders } from './_source.js';
+import { hasForumSession } from './_scrape.js';
 import {
-  isStableKey, resolveStableKey, persistKeySession,
+  isStableKey, resolveStableKey, persistKeySession, readKeyForumCookie,
   keyStoreConfigured, createStableKey, revokeStableKey, hasStableKey,
 } from './_keys.js';
 
@@ -247,8 +249,8 @@ function corsHeaders(request) {
   return {
     'Access-Control-Allow-Origin': allowed ? origin : SITE,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, X-Voz-Session, X-Forum-Cookie',
-    'Access-Control-Expose-Headers': 'X-Voz-Session',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, X-Voz-Session, X-Forum-Cookie, X-TuiVoz-Source',
+    'Access-Control-Expose-Headers': 'X-Voz-Session, X-TuiVoz-Source, X-TuiVoz-Rest-Retry-After',
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -312,14 +314,47 @@ async function refreshTokens(tokens) {
   return normaliseTokenResponse(payload, tokens);
 }
 
-async function fetchMe(tokens) {
+// Identity from the app session cache or the thread's forum cookies (scrape mode).
+async function scrapeMe(request, session) {
+  const account = session?.accounts?.[session?.active];
+  const activeId = Number(session?.active) || 0;
+  if (activeId > 0 && (account?.username || account?.avatar_urls)) {
+    return { user_id: activeId, username: account.username || '', avatar_urls: account.avatar_urls || {}, can_warn: false };
+  }
+  if (!request || !hasForumSession(request)) return null;
+  const res = await scrapeCall({ request, xfPath: '/me/', site: SITE });
+  return res.ok && res.payload?.me?.user_id > 0 ? res.payload.me : null;
+}
+
+async function fetchMe(tokens, request = null, session = null) {
+  const account = session?.accounts?.[session?.active];
+  const transport = request ? resolveTransport(request) : null;
+  // Forum-backed logins (no OAuth token) and scrape mode skip the REST /me/ call.
+  if (account?.forumOnly || (transport && !transport.rest)) return scrapeMe(request, session);
   const headers = { 'User-Agent': UA, Accept: 'application/json' };
   if (tokens && tokens.accessToken) headers.Authorization = `Bearer ${tokens.accessToken}`;
   else headers['XF-Api-Key'] = GUEST_KEY;
-  const res = await fetch(`${API_BASE}/me/`, { headers });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data.me || null;
+  let res = null;
+  let text = '';
+  try {
+    res = await fetch(`${API_BASE}/me/`, { headers });
+    text = await res.text();
+  } catch {
+    res = null;
+  }
+  if (res && res.ok) {
+    try {
+      const data = JSON.parse(text);
+      noteRestSuccess();
+      return data?.me && data.me.user_id > 0 ? data.me : null;
+    } catch {
+      // Non-JSON body: Cloudflare blocked it; handled below.
+    }
+  }
+  const kind = res ? noteRestResponse(res.status, text) : 'transient';
+  if (!res) noteRestFailure('transient', 502);
+  if (transport && transport.mode === 'auto' && kind) return scrapeMe(request, session);
+  return null;
 }
 
 // No /reactions proxy: Cloudflare blocks server-side fetch; browser scrapes it.
@@ -566,13 +601,48 @@ function cacheControlFor(method, sub, upstreamHeaders, headers) {
   return 'private, no-store, max-age=0';
 }
 
+function queryFromSearch(search) {
+  const out = {};
+  for (const [key, value] of new URLSearchParams(search || '').entries()) {
+    if (value === '') continue;
+    if (Object.prototype.hasOwnProperty.call(out, key)) {
+      out[key] = Array.isArray(out[key]) ? [...out[key], value] : [out[key], value];
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 async function handleProxy(request, url, session) {
   const sub = url.pathname.replace(/^\/api\/xf/, '') || '/';
   const target = `${API_BASE}${sub}${url.search}`;
 
   const method = request.method.toUpperCase();
+  const transport = resolveTransport(request);
   const hasBody = !['GET', 'HEAD'].includes(method);
   const bodyBuffer = hasBody ? await request.arrayBuffer() : null;
+
+  const sessionHeaders = (headers) => {
+    if (session && sessionFitsCookie(session)) {
+      if (bearerToken(request)) headers.set('X-Voz-Session', sessionToken(session));
+      headers.append('Set-Cookie', sessionCookie(session));
+    }
+    return headers;
+  };
+  const withSource = (headers, source) => {
+    for (const [name, value] of Object.entries(sourceHeaders(source))) headers.set(name, value);
+    return headers;
+  };
+  const scrapeProxy = () => scrapeCall({ request, xfPath: sub, query: queryFromSearch(url.search), site: SITE, method });
+  const respondScraped = (scraped) => {
+    const headers = withSource(sessionHeaders(new Headers()), 'scrape');
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    headers.set('Cache-Control', scraped.ok ? 'private, max-age=60' : 'private, no-store, max-age=0');
+    return new Response(JSON.stringify(scraped.payload ?? null), { status: scraped.status || (scraped.ok ? 200 : 502), headers });
+  };
+
+  if (!transport.rest) return respondScraped(await scrapeProxy());
 
   const buildHeaders = (t) => {
     const headers = new Headers();
@@ -597,14 +667,23 @@ async function handleProxy(request, url, session) {
     });
 
   let tokens = activeTokens(session);
-  let upstream = await send(tokens);
+  let upstream = null;
   let refreshed = null;
+  try {
+    upstream = await send(tokens);
+  } catch {
+    upstream = null;
+  }
 
-  if (upstream.status === 401 && tokens) {
+  if (upstream && upstream.status === 401 && tokens) {
     refreshed = await refreshTokens(tokens);
     if (refreshed) {
       tokens = refreshed;
-      upstream = await send(tokens);
+      try {
+        upstream = await send(tokens);
+      } catch {
+        upstream = null;
+      }
     }
   }
 
@@ -614,21 +693,37 @@ async function handleProxy(request, url, session) {
     session.accounts[key] = { ...session.accounts[key], ...refreshed };
   }
 
-  const headers = new Headers();
+  if (!upstream) {
+    if (transport.mode === 'auto') {
+      noteRestFailure('transient', 502);
+      return respondScraped(await scrapeProxy());
+    }
+    return json({ errors: [{ code: 'upstream_unreachable', message: 'Không kết nối được voz.vn.' }] }, { status: 502, headers: corsHeaders(request) });
+  }
+
+  if (!upstream.ok) {
+    const text = await upstream.text();
+    const kind = noteRestResponse(upstream.status, text);
+    if (transport.mode === 'auto' && kind) return respondScraped(await scrapeProxy());
+    const headers = withSource(sessionHeaders(new Headers()), 'rest');
+    headers.set('Content-Type', upstream.headers.get('content-type') || 'application/json; charset=utf-8');
+    // Cache tiers apply only to successful upstream responses.
+    headers.set('Cache-Control', 'private, no-store, max-age=0');
+    for (const name of ['xf-request-user', 'xf-request-user-extras']) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return new Response(text, { status: upstream.status, headers });
+  }
+
+  noteRestSuccess();
+  const headers = withSource(sessionHeaders(new Headers()), 'rest');
   headers.set('Content-Type', upstream.headers.get('content-type') || 'application/json; charset=utf-8');
-  // Cache tiers apply only to successful upstream responses.
-  headers.set('Cache-Control', upstream.ok ? cacheControlFor(method, sub, upstream.headers, headers) : 'private, no-store, max-age=0');
+  headers.set('Cache-Control', cacheControlFor(method, sub, upstream.headers, headers));
   for (const name of ['xf-request-user', 'xf-request-user-extras']) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }
-  // Sliding session: re-issue the cookie on every authenticated call so the
-  // 30-day Max-Age renews like XenForo's rolling session (avoid idle expiry).
-  if (session && sessionFitsCookie(session)) {
-    if (bearerToken(request)) headers.set('X-Voz-Session', sessionToken(session));
-    headers.append('Set-Cookie', sessionCookie(session));
-  }
-
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
@@ -906,7 +1001,12 @@ async function handleRequest(request) {
 
   if (path === '/api/oauth/status') {
     const session = readSession(request);
-    if (!session) return json({ loggedIn: false, me: null, accounts: [] });
+    if (!session) {
+      // Forum-only login (via /forum/login/): no OAuth cookie, xf_* cookies only.
+      const forumMe = await scrapeMe(request, null);
+      if (forumMe) return json({ loggedIn: true, me: forumMe, accounts: [] });
+      return json({ loggedIn: false, me: null, accounts: [] });
+    }
     let tokens = activeTokens(session);
     if (tokens.expiresAt && tokens.expiresAt - Date.now() < 60_000) {
       const refreshed = await refreshTokens(tokens);
@@ -915,7 +1015,7 @@ async function handleRequest(request) {
         session.accounts[session.active] = { ...session.accounts[session.active], ...refreshed };
       }
     }
-    const me = await fetchMe(tokens);
+    const me = await fetchMe(tokens, request, session);
     // Legacy migration finalises here: re-key the slot under the real user id.
     if (me && me.user_id > 0 && session.active === LEGACY_KEY) {
       upsertAccount(session, me.user_id, tokens, me);
@@ -946,9 +1046,25 @@ async function handleRequest(request) {
     }
     const result = await exchangeCode(code, verifier);
     if (result.error) {
+      // REST token endpoint blocked: adopt the forum session behind /forum/login/.
+      const forumMe = await scrapeMe(request, null);
+      if (forumMe) {
+        const existing = readSession(request) || { active: null, accounts: {} };
+        if (!existing.accounts[forumMe.user_id] && Object.keys(existing.accounts).length >= MAX_ACCOUNTS) {
+          return json({ error: 'too_many_accounts', detail: `Tối đa ${MAX_ACCOUNTS} tài khoản.` }, { status: 400, headers: corsHeaders(request) });
+        }
+        upsertAccount(existing, forumMe.user_id, { forumOnly: true }, forumMe);
+        existing.active = String(forumMe.user_id);
+        if (!sessionFitsCookie(existing)) {
+          return json({ error: 'too_many_accounts', detail: 'Cookie phiên đầy — hãy đăng xuất bớt tài khoản.' }, { status: 400, headers: corsHeaders(request) });
+        }
+        const headers = new Headers(corsHeaders(request));
+        headers.append('Set-Cookie', sessionCookie(existing));
+        return json({ ok: true, me: forumMe, forumSession: true }, { headers });
+      }
       return json(result, { status: 400, headers: corsHeaders(request) });
     }
-    const me = await fetchMe(result.tokens);
+    const me = await fetchMe(result.tokens, request, null);
     if (!me || !me.user_id) {
       return json({ error: 'exchange_failed', detail: 'Không đọc được thông tin tài khoản sau khi đổi token.' }, { status: 400, headers: corsHeaders(request) });
     }
@@ -987,7 +1103,7 @@ async function handleRequest(request) {
         session.accounts[key] = tokens;
       }
     }
-    const me = await fetchMe(tokens);
+    const me = await fetchMe(tokens, request, session);
     if (!me || !me.user_id) {
       return json({ error: 'account_expired', detail: 'Phiên tài khoản này đã hết hạn — cần đăng nhập lại.' }, { status: 401, headers: corsHeaders(request) });
     }
@@ -1088,6 +1204,11 @@ export default async function handler(request) {
   headers.set('Authorization', `Bearer ${resolvedToken}`);
   headers.delete('x-voz-session');
   headers.set('x-tuivoz-key-hash', resolved.hash);
+  // Forum session saved when the key was minted: lets scrape mode read /t/*.
+  if (!headers.has('x-forum-cookie')) {
+    const forumCookie = await readKeyForumCookie(resolved.record);
+    if (forumCookie) headers.set('x-forum-cookie', forumCookie);
+  }
   const inner = new Request(request, { headers });
   const response = await handleRequest(inner);
   const rotated = response.headers.get('x-voz-session');

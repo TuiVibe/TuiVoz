@@ -32,8 +32,23 @@ export function normalizeShortcut(raw) {
   return { id, name, url };
 }
 
+// "Hệ thống call API": auto = REST first then HTML scrape, REST retried after 24h.
+export const API_SOURCE_MODES = ['auto', 'api', 'scrape'];
+export const API_SOURCE_DEFAULT = 'auto';
+export const API_SOURCE_LABELS = {
+  auto: 'Tự động',
+  api: 'API',
+  scrape: 'Scrapping',
+};
+export const API_SOURCE_HELP = {
+  auto: 'Tự động dùng trực tiếp diễn đàn voz.vn nếu REST API thất bại, tự thử lại sau 24 giờ.',
+  api: 'Luôn dùng REST API voz.vn (lỗi thì báo lỗi, không cào HTML).',
+  scrape: 'Luôn cào dữ liệu lại từ voz.vn (HTML), không gọi REST API.',
+};
+
 export const emptySettings = () => ({
   version: 1,
+  apiSource: API_SOURCE_DEFAULT,
   navShortcuts: [],
   infiniteScroll: SCROLL_DEFAULT,
   theme: THEME_DEFAULT,
@@ -259,6 +274,7 @@ export function normalizeSettings(raw) {
   out.anonMode = ANON_MODES.includes(raw?.anonMode) ? raw.anonMode : ANON_DEFAULT;
   out.anonMimic = normalizeAnonMimic(raw?.anonMimic);
   out.anonHideReply = raw?.anonHideReply === true;
+  out.apiSource = API_SOURCE_MODES.includes(raw?.apiSource) ? raw.apiSource : API_SOURCE_DEFAULT;
   const list = Array.isArray(raw?.navShortcuts) ? raw.navShortcuts : [];
   const seen = new Set();
   for (const item of list.slice(0, MAX_SHORTCUTS)) {
@@ -286,6 +302,12 @@ export function saveSettings(next) {
     localStorage.setItem(KEY, JSON.stringify(settings));
   } catch {
     /* Storage may be full or disabled. */
+  }
+  // Server routes also read the mode from this cookie (requests without the header).
+  try {
+    document.cookie = `tuivoz_source=${settings.apiSource}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    /* Cookies may be disabled. */
   }
   window.dispatchEvent(new CustomEvent('voz:settings', { detail: settings }));
   return settings;
@@ -419,6 +441,17 @@ export function setAnonHideReply(on) {
   return saveSettings(settings);
 }
 
+export function setApiSource(mode) {
+  const settings = loadSettings();
+  settings.apiSource = API_SOURCE_MODES.includes(mode) ? mode : API_SOURCE_DEFAULT;
+  return saveSettings(settings);
+}
+
+export function getApiSource() {
+  const mode = loadSettings().apiSource;
+  return API_SOURCE_MODES.includes(mode) ? mode : API_SOURCE_DEFAULT;
+}
+
 export function setInfiniteScroll(mode) {
   const settings = loadSettings();
   settings.infiniteScroll = SCROLL_MODES.includes(mode) ? mode : SCROLL_DEFAULT;
@@ -548,6 +581,7 @@ export function exportSettingsJson({ albums = [], recent = [], filters = [] } = 
     anonMode: settings.anonMode,
     anonMimic: settings.anonMimic,
     anonHideReply: settings.anonHideReply,
+    apiSource: settings.apiSource,
   };
   // Sticker payload mirrors the userscript backup format for cross-import.
   if (albums.length || recent.length) {

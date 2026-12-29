@@ -31,10 +31,16 @@ function encodeQuery(query) {
   return params;
 }
 
+// "Hệ thống call API" choice, stored as a cookie by lib/settings.js.
+function apiSource() {
+  const m = /(?:^|;\s*)tuivoz_source=(auto|api|scrape)/.exec(document.cookie || '');
+  return m ? m[1] : 'auto';
+}
+
 export async function xf(path, { method = 'GET', query, body, json, form } = {}) {
   const qs = encodeQuery(query).toString();
   const url = `${XF}${path}${qs ? `?${qs}` : ''}`;
-  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
+  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-TuiVoz-Source': apiSource() } };
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/x-www-form-urlencoded';
     init.body = encodeQuery(body).toString();
@@ -144,6 +150,9 @@ export const api = {
   appConfig: () => xf('/voz/app-config'),
   // Batched analytics, flushed on pagehide.
   signals: (events) => xf('/voz/signals', { method: 'POST', json: { events } }),
+  // Data-source status + manual REST retry (settings → Hệ thống call API).
+  sourceStatus: () => fetch('/api/v1/source', { credentials: 'same-origin' }).then((r) => r.json()),
+  sourceReset: () => fetch('/api/v1/source/reset', { method: 'POST', credentials: 'same-origin' }).then((r) => r.json()),
 };
 
 export const auth = {

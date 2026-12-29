@@ -410,7 +410,7 @@ function publicTool(tool) {
 function makeCaller(request, url, ctx) {
   return async (method, path, body) => {
     const headers = new Headers({ Accept: 'application/json' });
-    for (const name of ['authorization', 'x-voz-session', 'x-tuivoz-key-hash']) {
+    for (const name of ['authorization', 'x-voz-session', 'x-tuivoz-key-hash', 'cookie', 'x-forum-cookie', 'x-tuivoz-source']) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
@@ -471,7 +471,8 @@ async function handleRpc(request, url, ctx, msg) {
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions: 'TuiVoz MCP: read and post on voz.vn. Public reads work without auth; '
-            + 'account tools need Authorization: Bearer <stable API key> from the /connect-muse page.',
+            + 'account tools need Authorization: Bearer <stable API key> from the /connect-muse page. '
+            + 'When voz.vn blocks its REST API, TuiVoz scrapes HTML instead and account reads reuse the forum session saved with the key. '
         });
       }
       case 'ping':
