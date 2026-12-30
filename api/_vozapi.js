@@ -145,10 +145,43 @@ export async function h2Fetch(target, init = {}) {
   }
 }
 
+// Forward a voz /api/* call through an external relay (Cloudflare Worker or a small
+// Node relay) running on an IP Cloudflare does not block. Same path pass-through the
+// relay publishes, with the shared secret in x-relay-secret.
+const RELAY_FORWARD_HEADERS = ['accept', 'accept-language', 'content-type', 'authorization', 'xf-api-key', 'cookie', 'user-agent'];
+
+export async function relayFetch(relayBase, target, init = {}) {
+  if (!relayBase) throw new Error('relay_missing');
+  const url = new URL(target);
+  if (!/^(?:[a-z0-9-]+\.)*voz\.vn$/i.test(url.hostname)) throw new Error('relay_target_not_voz');
+  const headers = new Headers();
+  const source = new Headers(init.headers || {});
+  for (const name of RELAY_FORWARD_HEADERS) {
+    const value = source.get(name);
+    if (value) headers.set(name, value);
+  }
+  const secret = (globalThis.process?.env?.VOZ_RELAY_SECRET || '').trim();
+  if (secret) headers.set('x-relay-secret', secret);
+  const body = toBuffer(init.body);
+  if (body) headers.set('content-type', headers.get('content-type') || 'application/octet-stream');
+  const relayUrl = `${String(relayBase).replace(/\/+$/, '')}${url.pathname}${url.search}`;
+  const method = String(init.method || 'GET').toUpperCase();
+  const res = await fetch(relayUrl, {
+    method,
+    headers,
+    body: body && method !== 'GET' && method !== 'HEAD' ? body : undefined,
+    redirect: 'manual',
+  });
+  return res;
+}
+
 // voz.vn /api/*: defaults to the official app UA (Cloudflare only lets that pair through).
 export async function vozApiFetch(target, init = {}) {
   const headers = new Headers(init.headers || {});
   if (!headers.has('user-agent')) headers.set('user-agent', APP_UA);
   if (!headers.has('accept')) headers.set('accept', 'application/json');
-  return h2Fetch(target, { ...init, headers });
+  const next = { ...init, headers };
+  const relay = (globalThis.process?.env?.VOZ_RELAY_URL || '').trim();
+  if (relay) return relayFetch(relay, target, next);
+  return h2Fetch(target, next);
 }
