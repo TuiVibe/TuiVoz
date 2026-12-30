@@ -3,10 +3,17 @@
   "regions": ["sin1"],
   "outputDirectory": "public",
   "functions": {
-    "api/handler.js": { "regions": ["sin1"] }
+    "api/handler.js": { "regions": ["sin1"] },
+    "api/h2check.js": { "regions": ["iad1"] },
+    "api/h2check-hnd.js": { "regions": ["hnd1"] },
+    "api/h2check-fra.js": { "regions": ["fra1"] },
+    "api/h2check-gru.js": { "regions": ["gru1"] }
   },
   "rewrites": [
     { "source": "/h2check", "destination": "/api/h2check" },
+    { "source": "/h2check-hnd", "destination": "/api/h2check-hnd" },
+    { "source": "/h2check-fra", "destination": "/api/h2check-fra" },
+    { "source": "/h2check-gru", "destination": "/api/h2check-gru" },
     { "source": "/api", "destination": "/api/handler?__path=" },
     { "source": "/api/(.*)", "destination": "/api/handler?__path=$1" },
     { "source": "/forum", "destination": "/api/handler?__path=forum/" },
