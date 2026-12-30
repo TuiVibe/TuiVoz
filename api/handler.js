@@ -1,7 +1,6 @@
-/** voz.vn API proxy + OAuth2 (Node runtime; voz /api goes over HTTP/2 via _vozapi). */
+/** voz.vn edge API proxy + OAuth2. */
 
 import { resolveTransport, noteRestSuccess, noteRestResponse, noteRestFailure, scrapeCall, sourceHeaders } from './_source.js';
-import { h2Fetch, vozApiFetch } from './_vozapi.js';
 import { hasForumSession, fetchAttachment } from './_scrape.js';
 import {
   isStableKey, resolveStableKey, persistKeySession, readKeyForumCookie,
@@ -13,6 +12,11 @@ import {
 const loadV1 = () => import('./_v1.js');
 const loadMcp = () => import('./_mcp.js');
 const loadOpenApi = () => import('./_openapi.js');
+
+export const config = {
+  runtime: 'edge',
+  regions: ['sin1'],
+};
 
 const SITE = 'https://voz.vn';
 const API_BASE = `${SITE}/api`;
@@ -269,7 +273,7 @@ function normaliseTokenResponse(payload, previous) {
 }
 
 async function tokenRequest(params) {
-  const res = await vozApiFetch(`${API_BASE}/oauth2/token`, {
+  const res = await fetch(`${API_BASE}/oauth2/token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -336,7 +340,7 @@ async function fetchMe(tokens, request = null, session = null) {
   let res = null;
   let text = '';
   try {
-    res = await vozApiFetch(`${API_BASE}/me/`, { headers });
+    res = await fetch(`${API_BASE}/me/`, { headers });
     text = await res.text();
   } catch {
     res = null;
@@ -392,13 +396,14 @@ async function handleForumProxy(request, url) {
   const hasBody = !['GET', 'HEAD'].includes(request.method);
   let upstream;
   try {
-    // HTTP/2: Cloudflare challenges Node's HTTP/1.1 fetch for voz pages (and any Referer).
-    upstream = await h2Fetch(targetUrl.toString(), {
+    // duplex:half required by Node fetch when forwarding a stream body.
+    upstream = await fetch(new Request(targetUrl.toString(), {
       method: request.method,
       headers: newHeaders,
-      body: hasBody ? Buffer.from(await request.arrayBuffer()) : null,
+      body: hasBody ? request.body : null,
+      ...(hasBody ? { duplex: 'half' } : {}),
       redirect: 'manual',
-    });
+    }));
   } catch (err) {
     return new Response(`Forum proxy error: ${err.message}`, { status: 502 });
   }
@@ -692,7 +697,7 @@ async function handleProxy(request, url, session) {
   };
 
   const send = (t) =>
-    vozApiFetch(target, {
+    fetch(target, {
       method,
       headers: buildHeaders(t),
       body: bodyBuffer && bodyBuffer.byteLength ? bodyBuffer : undefined,
@@ -1001,18 +1006,16 @@ async function handleRequest(request) {
       const metaHeaders = { 'User-Agent': UA, Accept: 'application/json' };
       if (tokens && tokens.accessToken) metaHeaders.Authorization = `Bearer ${tokens.accessToken}`;
       else metaHeaders['XF-Api-Key'] = GUEST_KEY;
-      const meta = await vozApiFetch(`${API_BASE}/attachments/${id}/`, { headers: metaHeaders }).then((r) => r.ok ? r.json() : null).catch(() => null);
+      const meta = await fetch(`${API_BASE}/attachments/${id}/`, { headers: metaHeaders }).then((r) => r.ok ? r.json() : null).catch(() => null);
       attachment = meta?.attachment || null;
     }
     const target = attachment?.direct_url || attachment?.url;
     let upstream = null;
     let filename = attachment?.filename || '';
     if (target && /^https:\/\//.test(target)) {
-      // voz.vn only answers HTTP/2 from Node; other hosts stay on fetch.
-      const fetchTarget = /^https:\/\/(?:[^/]+\.)?voz\.vn\//i.test(target) ? h2Fetch : fetch;
       for (let tries = 0; tries < 3; tries++) {
-        upstream = await fetchTarget(target, {
-          headers: { 'User-Agent': UA, Accept: '*/*' },
+        upstream = await fetch(target, {
+          headers: { 'User-Agent': UA, Accept: '*/*', Referer: `${SITE}/` },
           redirect: 'follow',
         }).catch(() => null);
         if (upstream?.ok) break;
@@ -1204,7 +1207,7 @@ async function handleRequest(request) {
     const revoke = async (tokens) => {
       if (!tokens || !tokens.refreshToken) return;
       try {
-        await vozApiFetch(`${API_BASE}/oauth2/revoke`, {
+        await fetch(`${API_BASE}/oauth2/revoke`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -1264,7 +1267,7 @@ async function handleRequest(request) {
 
 // Stable API keys resolve to the latest stored session before routing, and
 // any rotated session in the response is persisted back under the same key.
-async function handleWeb(request) {
+export default async function handler(request) {
   const token = bearerToken(request);
   if (!isStableKey(token)) {
     // x-tuivoz-key-hash is internal: never trust a client-supplied value.
@@ -1305,41 +1308,4 @@ async function handleWeb(request) {
     return new Response(response.body, { status: response.status, headers: clean });
   }
   return response;
-}
-
-// Vercel Node functions may call (req, res) instead of the Web (Request) signature.
-async function nodeToRequest(req) {
-  const url = new URL(req.url || '/', `https://${req.headers?.host || 'localhost'}`);
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers || {})) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) value.forEach((v) => headers.append(name, v));
-    else headers.set(name, value);
-  }
-  let body;
-  if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    if (chunks.length) body = Buffer.concat(chunks);
-  }
-  return new Request(url.toString(), { method: req.method || 'GET', headers, body });
-}
-
-async function writeNodeResponse(res, webRes) {
-  const headers = {};
-  webRes.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== 'set-cookie') headers[key] = value;
-  });
-  const cookies = typeof webRes.headers.getSetCookie === 'function' ? webRes.headers.getSetCookie() : [];
-  if (cookies.length) headers['set-cookie'] = cookies;
-  res.writeHead(webRes.status, headers);
-  res.end(Buffer.from(await webRes.arrayBuffer()));
-}
-
-export default async function handler(request, response) {
-  if (response && typeof response.writeHead === 'function' && request && typeof request.url === 'string' && typeof request.method === 'string') {
-    await writeNodeResponse(response, await handleWeb(await nodeToRequest(request)));
-    return;
-  }
-  return handleWeb(request);
 }

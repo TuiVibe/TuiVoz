@@ -92,12 +92,6 @@ async function serveStatic(req, res, pathname) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
-    if (url.pathname === '/h2check' || url.pathname === '/api/h2check') {
-      const { default: h2check } = await import('./api/h2check.js');
-      const webRes = await h2check(toRequest(req, Buffer.alloc(0)));
-      await sendWebResponse(res, webRes);
-      return;
-    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')
       || url.pathname === '/forum' || url.pathname.startsWith('/forum/')
       || url.pathname === '/connect-muse') {

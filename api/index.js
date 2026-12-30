@@ -1,2 +1,2 @@
 /** /api route export. */
-export { default } from './handler.js';
+export { config, default } from './handler.js';

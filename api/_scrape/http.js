@@ -1,7 +1,6 @@
 /** Scrape transport: forum cookie forwarding, fetchPage/fetchAttachment and the XF write helpers (cookie jar, token, JSON POST). */
 
 import { BROWSER_UA, decodeEntities, stripTags } from './base.js';
-import { h2Fetch } from '../_vozapi.js';
 
 // ── Cookies / fetching ───────────────────────────────────────────────────────
 
@@ -29,11 +28,11 @@ export function isChallenge(status, text) {
 
 export async function fetchPage(site, request, path, { headers: extra } = {}) {
   const target = `${site}${path}`;
-  // No Referer: Cloudflare challenges a Referer over Node's non-browser TLS.
   const headers = {
     'User-Agent': BROWSER_UA,
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+    Referer: `${site}/`,
     'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
     'sec-ch-ua-mobile': '?0',
     'sec-ch-ua-platform': '"Windows"',
@@ -46,7 +45,7 @@ export async function fetchPage(site, request, path, { headers: extra } = {}) {
   const cookie = forumCookieHeader(request);
   if (cookie) headers.Cookie = cookie;
   try {
-    const res = await h2Fetch(target, { headers, redirect: 'follow' });
+    const res = await fetch(target, { headers, redirect: 'follow' });
     const text = await res.text();
     return { ok: res.ok, status: res.status, text, url: res.url || target };
   } catch (err) {
@@ -62,12 +61,13 @@ export async function fetchAttachment(site, request, id) {
     'User-Agent': BROWSER_UA,
     Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
     'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+    Referer: `${site}/`,
   };
   const cookie = forumCookieHeader(request);
   const attempt = async (withCookie) => {
     const h = withCookie && cookie ? { ...headers, Cookie: cookie } : headers;
     try {
-      const res = await h2Fetch(target, { headers: h, redirect: 'follow' });
+      const res = await fetch(target, { headers: h, redirect: 'follow' });
       const type = res.headers.get('content-type') || '';
       const good = res.ok && !/text\/html/i.test(type);
       return { res, status: res.status, url: res.url || target, hasCookie: Boolean(cookie), good };
@@ -159,6 +159,7 @@ export async function writeDoc(site, path, jar) {
     'User-Agent': BROWSER_UA,
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+    Referer: `${site}/`,
     'sec-ch-ua': XHR_HEADERS['sec-ch-ua'],
     'sec-ch-ua-mobile': XHR_HEADERS['sec-ch-ua-mobile'],
     'sec-ch-ua-platform': XHR_HEADERS['sec-ch-ua-platform'],
@@ -170,7 +171,7 @@ export async function writeDoc(site, path, jar) {
   const cookie = jarHeader(jar);
   if (cookie) headers.Cookie = cookie;
   try {
-    const res = await h2Fetch(`${site}${path}`, { headers, redirect: 'follow' });
+    const res = await fetch(`${site}${path}`, { headers, redirect: 'follow' });
     const text = await res.text();
     absorbSetCookies(res, jar);
     return { ok: res.ok, status: res.status, text, url: res.url || `${site}${path}` };
@@ -179,21 +180,20 @@ export async function writeDoc(site, path, jar) {
   }
 }
 
-// `referer` is kept for callers but never sent: CF challenges a Referer over Node's TLS.
 export async function writePost(site, path, payload, jar, referer) {
-  void referer;
   const headers = {
     'User-Agent': BROWSER_UA,
     // Exactly this: with "application/json; charset=utf-8" XenForo ignores the
     // JSON body (message/_xfToken/_xfResponseType all read as empty) and answers HTML.
     'Content-Type': 'application/json',
     Origin: site,
+    Referer: referer || `${site}/`,
     ...XHR_HEADERS,
   };
   const cookie = jarHeader(jar);
   if (cookie) headers.Cookie = cookie;
   try {
-    const res = await h2Fetch(`${site}${path}`, { method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual' });
+    const res = await fetch(`${site}${path}`, { method: 'POST', headers, body: JSON.stringify(payload), redirect: 'manual' });
     const text = await res.text();
     absorbSetCookies(res, jar);
     let json = null;
@@ -205,16 +205,16 @@ export async function writePost(site, path, payload, jar, referer) {
 }
 
 export async function writeUpload(site, path, formData, jar, referer) {
-  void referer;
   const headers = {
     'User-Agent': BROWSER_UA,
     Origin: site,
+    Referer: referer || `${site}/`,
     ...XHR_HEADERS,
   };
   const cookie = jarHeader(jar);
   if (cookie) headers.Cookie = cookie;
   try {
-    const res = await h2Fetch(`${site}${path}`, { method: 'POST', headers, body: formData, redirect: 'manual' });
+    const res = await fetch(`${site}${path}`, { method: 'POST', headers, body: formData, redirect: 'manual' });
     const text = await res.text();
     absorbSetCookies(res, jar);
     let json = null;
