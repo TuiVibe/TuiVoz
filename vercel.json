@@ -2,7 +2,11 @@
   "version": 2,
   "regions": ["sin1"],
   "outputDirectory": "public",
+  "functions": {
+    "api/handler.js": { "regions": ["sin1"] }
+  },
   "rewrites": [
+    { "source": "/h2check", "destination": "/api/h2check" },
     { "source": "/api", "destination": "/api/handler?__path=" },
     { "source": "/api/(.*)", "destination": "/api/handler?__path=$1" },
     { "source": "/forum", "destination": "/api/handler?__path=forum/" },

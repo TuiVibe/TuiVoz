@@ -33,16 +33,15 @@ export function normalizeShortcut(raw) {
 }
 
 // "Hệ thống call API": auto = REST first then HTML scrape, REST retried after 24h.
-// Default is Scrapping (voz's REST API is blocked by Cloudflare).
 export const API_SOURCE_MODES = ['auto', 'api', 'scrape'];
-export const API_SOURCE_DEFAULT = 'scrape';
+export const API_SOURCE_DEFAULT = 'auto';
 export const API_SOURCE_LABELS = {
   auto: 'Tự động',
   api: 'API',
   scrape: 'Scrapping',
 };
 export const API_SOURCE_HELP = {
-  auto: 'Tự động dùng trực tiếp diễn đàn voz.vn nếu REST API thất bại, tự thử lại sau 24 giờ.',
+  auto: 'Tự động: dùng REST API voz.vn trước, lỗi/bị chặn thì cào HTML và tự thử lại REST sau 24 giờ.',
   api: 'Luôn dùng REST API voz.vn (lỗi thì báo lỗi, không cào HTML).',
   scrape: 'Luôn cào dữ liệu lại từ voz.vn (HTML), không gọi REST API.',
 };

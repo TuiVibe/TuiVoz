@@ -34,7 +34,7 @@ function encodeQuery(query) {
 // "Hệ thống call API" choice, stored as a cookie by lib/settings.js.
 function apiSource() {
   const m = /(?:^|;\s*)tuivoz_source=(auto|api|scrape)/.exec(document.cookie || '');
-  return m ? m[1] : 'scrape';
+  return m ? m[1] : 'auto';
 }
 
 export async function xf(path, { method = 'GET', query, body, json, form } = {}) {

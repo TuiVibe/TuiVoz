@@ -962,7 +962,7 @@ function wireApiSourceStatus() {
       return;
     }
     const retry = Number(data.retryAfterSeconds) || 0;
-    const mode = data.mode || 'scrape';
+    const mode = data.mode || 'auto';
     if (mode === 'scrape') {
       statusEl.textContent = 'Đang cào HTML từ voz.vn (Scrapping) — không gọi REST API.';
     } else if (data.active === 'scrape') {

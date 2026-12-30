@@ -1,6 +1,7 @@
 /** JSON API v1 for native/mobile clients (wraps XenForo upstream + auth). */
 
 import { resolveTransport, noteRestSuccess, noteRestResponse, noteRestFailure, scrapeCall, resolveSourceMode, sourceStatus, resetSourceBreaker } from './_source.js';
+import { h2Fetch, vozApiFetch } from './_vozapi.js';
 
 const REACTOR_CACHE = new Map();
 const REACTOR_TTL = 60_000;
@@ -55,7 +56,8 @@ async function ensureForumCsrf(ctx, request) {
   };
   const fetchHome = async (target) => {
     try {
-      const res = await fetch(target, {
+      // voz.vn only answers HTTP/2 from Node; our own /forum/ page uses fetch.
+      const res = await (target.startsWith(ctx.SITE) ? h2Fetch : fetch)(target, {
         headers: {
           'User-Agent': BROWSER_UA,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -86,7 +88,6 @@ async function callForum(ctx, request, forumPath, { method = 'GET', body, json, 
     'User-Agent': request.headers.get('user-agent') || BROWSER_UA,
     Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
     'Accept-Language': request.headers.get('accept-language') || 'vi-VN,vi;q=0.9,en;q=0.8',
-    Referer: `${ctx.SITE}/`,
     'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
     'sec-ch-ua-mobile': '?0',
     'sec-ch-ua-platform': '"Windows"',
@@ -127,7 +128,7 @@ async function callForum(ctx, request, forumPath, { method = 'GET', body, json, 
     headers['Content-Type'] = contentType;
   }
   try {
-    const res = await fetch(target, { method, headers, body: payload, redirect: follow ? 'follow' : 'manual' });
+    const res = await h2Fetch(target, { method, headers, body: payload, redirect: follow ? 'follow' : 'manual' });
     const text = await res.text();
     let parsed = null;
     try {
@@ -280,7 +281,7 @@ async function callXf(ctx, session, xfPath, { method = 'GET', query, body, json,
     else headers['XF-Api-Key'] = ctx.GUEST_KEY;
     return headers;
   };
-  const send = (tokens) => fetch(target, {
+  const send = (tokens) => vozApiFetch(target, {
     method,
     headers: buildHeaders(tokens),
     body: payloadBody && payloadBody.byteLength !== 0 ? payloadBody : (payloadBody === undefined ? undefined : payloadBody),
@@ -681,7 +682,7 @@ export async function handleV1(request, url, ctx) {
     const revoke = async (tokens) => {
       if (!tokens || !tokens.refreshToken) return;
       try {
-        await fetch(`${ctx.API_BASE}/oauth2/revoke`, {
+        await vozApiFetch(`${ctx.API_BASE}/oauth2/revoke`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': ctx.UA },
           body: new URLSearchParams({
