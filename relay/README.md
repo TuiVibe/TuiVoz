@@ -1,46 +1,61 @@
-# Relay cho voz.vn `/api/*` (Cloudflare Worker)
+# Relay cho voz.vn `/api/*`
 
-Vercel bị Cloudflare chặn `voz.vn/api/*` ở mọi region (IP AWS). Worker này chạy trên egress
-của Cloudflare, nhận request từ Vercel rồi gọi `https://voz.vn/api/...` bằng `User-Agent: VOZ/MA26`.
+Vercel bị Cloudflare chặn `voz.vn/api/*` ở mọi region (IP AWS). Relay nhận request `/api/*` từ
+Vercel rồi gọi `https://voz.vn/api/...` từ một IP không bị chặn, với **đúng bộ header của app VOZ chính chủ**.
 
-## Deploy (Cloudflare dashboard, không cần cài gì)
+## Bộ header app chính chủ (đối chiếu bundle `voz-app`)
 
-1. Vào <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Create Worker**.
-2. Đặt tên (vd `voz-relay`) → **Deploy**.
-3. Bấm **Edit code** → xoá hết nội dung mặc định → dán toàn bộ file `relay/cf-worker.js` này → **Deploy**.
-4. Nếu lần đầu dùng Workers: vào **Workers & Pages** → đặt subdomain `*.workers.dev` (Settings).
-5. Link worker: `https://<tên>.<subdomain>.workers.dev`.
-6. Mở `<link>/health` → `{"ok":true}`; mở `<link>/selftest` → JSON kết quả tự kiểm:
-   - `appNodes.status` / `appToken.status`: **200 / 400** = OK (tới được voz); **403** = Cloudflare
-     vẫn chặn IP của Worker.
-   - `egress`: IP ra của Worker.
+App (React Native + OkHttp, HTTP/2) gửi đúng:
 
-### Bảo mật (tuỳ chọn nhưng nên làm)
+| Header | Giá trị |
+|---|---|
+| `User-Agent` | `VOZ/MA26` |
+| `Authorization` **hoặc** `XF-Api-Key` | `Bearer <access_token>` nếu đã đăng nhập, không thì guest key `5tYQHu6ETKPFQ4W-fQGd_78ttL1LyZpD` (không gửi cả hai) |
+| `Content-Type` | chỉ khi có body: `application/json` (JSON) hoặc `application/x-www-form-urlencoded` (form) — **không kèm charset**; multipart giữ nguyên boundary |
+| *(OkHttp tự thêm)* | `Host`, `Accept-Encoding: gzip`, `Connection` |
 
-**Settings → Variables and Secrets** → thêm secret `RELAY_SECRET` (chuỗi ngẫu nhiên dài).
-Khi đặt, Worker chỉ nhận request có header `x-relay-secret` trùng giá trị — đặt cùng giá trị
-`VOZ_RELAY_SECRET` trên Vercel env. Không đặt thì ai biết link cũng gọi được `/api/*` qua Worker.
+App **không** gửi `Accept`, `Accept-Language`, `Cookie`, `Origin`, `Referer`, `sec-fetch-*`.
 
-### Cách khác: wrangler
+`appHeaders()` trong `cf-worker.js` và `voz-relay.mjs` dựng lại đúng bộ trên từ request của Vercel
+(bỏ mọi header khác, bỏ `; charset=…` trừ multipart).
+
+## Cloudflare Worker (`cf-worker.js`)
+
+> **Kết quả đo 30/12:** worker đã deploy (`tuivoz.siritami.workers.dev`) gọi voz từ egress Cloudflare
+> (`2a06:98c0:3600::103`) bị **403 Cloudflare** cho mọi thứ (`/api/nodes`, `/api/oauth2/token`, `/` HTML)
+> — cùng dấu hiệu chặn theo IP/ASN như Vercel. Vì vậy Worker **không dùng làm relay được**; giữ file để
+> tham khảo / thử lại nếu Cloudflare đổi luật. Relay chạy được là `voz-relay.mjs` (IP nhà).
+
+Deploy bằng dashboard (không cần cài gì):
+
+1. <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Create Worker**.
+2. Đặt tên → **Deploy** → **Edit code** → dán toàn bộ `relay/cf-worker.js` → **Deploy**.
+3. Link: `https://<tên>.<subdomain>.workers.dev`.
+4. Mở `<link>/health` → `{"ok":true}`; `<link>/selftest` → JSON tự kiểm
+   (`appNodes.status` 200, `appToken.status` 400 = qua được; 403 = Cloudflare chặn IP Worker).
+5. Tuỳ chọn: **Settings → Variables and Secrets** → secret `RELAY_SECRET`; khi đặt, mọi `/api/*`
+   phải kèm header `x-relay-secret` (Vercel env `VOZ_RELAY_SECRET`).
+
+Hoặc: `npx wrangler deploy relay/cf-worker.js --name voz-relay --compatibility-date 2024-11-01`.
+
+## Relay Node chạy ở PC nhà (`voz-relay.mjs`)
 
 ```sh
-npx wrangler deploy relay/cf-worker.js --name voz-relay --compatibility-date 2024-11-01
+RELAY_SECRET=<chuỗi-ngẫu-nhiên> node relay/voz-relay.mjs     # nghe 127.0.0.1:8787 (PORT/HOST đổi được)
 ```
 
-## Cách Vercel gọi Worker
+- Gọi voz bằng `node:http2` (import `h2Fetch` từ `../api/_vozapi.js`) — đúng HTTP/2 như OkHttp app,
+  UA `VOZ/MA26`, header theo `appHeaders()` ở trên.
+- `GET /health` → `{ok:true}`; `* /api/*` → proxy sang `https://voz.vn/api/*`; thiếu/sai
+  `x-relay-secret` → 401; chỉ log `method path => status`, không log header/body.
+- Cần public HTTPS: named Cloudflare Tunnel (khuyến nghị, URL cố định) / ngrok / VPS... trỏ về
+  `http://127.0.0.1:8787`.
+- Đặt env Vercel: `VOZ_RELAY_URL=https://<relay-host>` + `VOZ_RELAY_SECRET=<secret>` → redeploy.
+  `api/_vozapi.js` `vozApiFetch` tự gọi relay khi có `VOZ_RELAY_URL` (HTML scrape vẫn đi h2 trực tiếp).
 
-`api/_vozapi.js` → `relayFetch(relayBase, 'https://voz.vn/api/xxx')` gọi
-`<relayBase>/api/xxx` (cùng path + query) và chuyển các header whitelist
-(`accept`, `accept-language`, `content-type`, `authorization`, `xf-api-key`, `cookie`, `user-agent`).
-Worker tự đặt lại `user-agent: VOZ/MA26` rồi forward.
+### Kiểm tra từ Vercel
 
-Test nhanh từ Vercel: `GET https://tuivoz.vercel.app/h2check?relay=https://<tên>.<subdomain>.workers.dev`
-(chỉ chấp nhận `https://*.workers.dev`; `VOZ_RELAY_URL` trên Vercel env cũng được dùng khi không có query).
-
-## Endpoint của Worker
-
-| Method | Path | Việc |
-|---|---|---|
-| GET | `/health` | `{ok:true}` |
-| GET | `/selftest` | tự gọi voz `/api/nodes` (UA app), `/api/oauth2/token` (bogus), `/api/nodes` (UA Chrome), `/` |
-| * | `/api/*` | proxy sang `https://voz.vn/api/*`; UA `VOZ/MA26`; nếu có `RELAY_SECRET` phải kèm `x-relay-secret` |
+Chưa đặt env thì gọi tạm:
+`GET https://tuivoz.vercel.app/h2check?relay=https://<relay-host>` — chỉ nhận host trong allowlist
+(`*.workers.dev`, `*.trycloudflare.com`, `*.lhr.life`, `*.localhost.run`) và **bỏ qua `?relay=` khi đã có
+`VOZ_RELAY_SECRET`** (để secret không gửi nhầm sang host lạ).

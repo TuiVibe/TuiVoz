@@ -1,15 +1,35 @@
-/** Cloudflare Worker probe/relay: forwards voz.vn /api/* over Cloudflare's egress with the app UA. */
+/** Cloudflare Worker relay: forwards voz.vn /api/* with the official app's exact header set. */
 
 const UA_APP = 'VOZ/MA26';
 const UA_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
 const GUEST_KEY = '5tYQHu6ETKPFQ4W-fQGd_78ttL1LyZpD';
-const FORWARD_HEADERS = ['accept', 'accept-language', 'content-type', 'authorization', 'xf-api-key', 'cookie'];
 
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'content-type, accept, authorization, xf-api-key, cookie, x-relay-secret',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
+
+// The official app sends exactly: User-Agent VOZ/MA26, then either
+// Authorization: Bearer <token> or XF-Api-Key: <guest key>, plus Content-Type
+// when there is a body. No Accept, Accept-Language, Cookie, Origin or Referer.
+export function appHeaders(incoming, hasBody) {
+  const out = new Headers();
+  out.set('user-agent', UA_APP);
+  const auth = incoming.get('authorization');
+  if (auth) {
+    out.set('authorization', auth);
+  } else {
+    const key = incoming.get('xf-api-key');
+    if (key) out.set('xf-api-key', key);
+  }
+  if (hasBody) {
+    const raw = (incoming.get('content-type') || '').trim();
+    const base = raw.split(';')[0].trim().toLowerCase();
+    if (base) out.set('content-type', base === 'multipart/form-data' ? raw : base);
+  }
+  return out;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -40,15 +60,12 @@ async function selftest() {
   return {
     egress,
     appNodes: await probe('https://voz.vn/api/nodes', {
-      headers: { 'User-Agent': UA_APP, 'XF-Api-Key': GUEST_KEY, Accept: 'application/json' },
+      headers: { 'User-Agent': UA_APP, 'XF-Api-Key': GUEST_KEY },
     }),
     appToken: await probe('https://voz.vn/api/oauth2/token', {
       method: 'POST',
-      headers: { 'User-Agent': UA_APP, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'User-Agent': UA_APP, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'grant_type=authorization_code&client_id=2424906941304717&redirect_uri=vozma26://oauth&code=bogus&code_verifier=bogusverifierbogusverifierbogusverifierbogusverifier000000',
-    }),
-    chromeNodes: await probe('https://voz.vn/api/nodes', {
-      headers: { 'User-Agent': UA_CHROME, 'XF-Api-Key': GUEST_KEY, Accept: 'application/json' },
     }),
     html: await probe('https://voz.vn/', { headers: { 'User-Agent': UA_CHROME, Accept: 'text/html' } }),
   };
@@ -64,14 +81,9 @@ export default {
     if (env && env.RELAY_SECRET && request.headers.get('x-relay-secret') !== env.RELAY_SECRET) {
       return json({ error: 'bad_secret' }, 401);
     }
-    const headers = new Headers();
-    for (const name of FORWARD_HEADERS) {
-      const value = request.headers.get(name);
-      if (value) headers.set(name, value);
-    }
-    headers.set('user-agent', UA_APP);
     const method = request.method.toUpperCase();
     const hasBody = !['GET', 'HEAD'].includes(method);
+    const headers = appHeaders(request.headers, hasBody);
     try {
       const upstream = await fetch(`https://voz.vn${url.pathname}${url.search}`, {
         method,

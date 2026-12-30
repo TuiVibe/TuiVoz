@@ -1,4 +1,4 @@
-/** Relay chạy ở PC nhà (IP dân dụng): nhận /api/* từ Vercel rồi gọi voz.vn bằng HTTP/2 + UA VOZ/MA26. */
+/** Relay chạy ở PC nhà (IP dân dụng): nhận /api/* từ Vercel rồi gọi voz.vn bằng HTTP/2 với đúng bộ header của app VOZ. */
 
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
@@ -8,12 +8,34 @@ const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 const SECRET = (process.env.RELAY_SECRET || '').trim();
 const MAX_BODY = 20 * 1024 * 1024;
-const FORWARD = ['accept', 'accept-language', 'content-type', 'authorization', 'xf-api-key', 'cookie'];
+const UA_APP = 'VOZ/MA26';
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'content-type, accept, authorization, xf-api-key, cookie, x-relay-secret',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
+
+// The official app sends exactly: User-Agent VOZ/MA26, then either
+// Authorization: Bearer <token> or XF-Api-Key: <guest key>, plus Content-Type
+// when there is a body. No Accept, Accept-Language, Cookie, Origin or Referer.
+export function appHeaders(incoming, hasBody) {
+  const get = (name) => String((incoming && incoming[name]) || '').trim();
+  const out = new Headers();
+  out.set('user-agent', UA_APP);
+  const auth = get('authorization');
+  if (auth) {
+    out.set('authorization', auth);
+  } else {
+    const key = get('xf-api-key');
+    if (key) out.set('xf-api-key', key);
+  }
+  if (hasBody) {
+    const raw = get('content-type');
+    const base = raw.split(';')[0].trim().toLowerCase();
+    if (base) out.set('content-type', base === 'multipart/form-data' ? raw : base);
+  }
+  return out;
+}
 
 function secretOk(req) {
   if (!SECRET) return true;
@@ -42,18 +64,14 @@ const server = http.createServer(async (req, res) => {
     chunks.push(chunk);
   }
   const body = chunks.length ? Buffer.concat(chunks) : null;
-  const headers = new Headers();
-  for (const name of FORWARD) {
-    const value = req.headers[name];
-    if (value) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
-  }
-  headers.set('user-agent', 'VOZ/MA26');
   const method = String(req.method || 'GET').toUpperCase();
+  const hasBody = !['GET', 'HEAD'].includes(method) && body && body.length > 0;
+  const headers = appHeaders(req.headers, hasBody);
   try {
     const up = await h2Fetch(`https://voz.vn${url.pathname}${url.search}`, {
       method,
       headers,
-      body: method === 'GET' || method === 'HEAD' ? null : body,
+      body: hasBody ? body : null,
       redirect: 'manual',
     });
     const text = Buffer.from(await up.arrayBuffer());
