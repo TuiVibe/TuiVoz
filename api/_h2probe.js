@@ -8,11 +8,14 @@ const BOGUS_BEARER = 'Bearer bogus-access-token-123';
 
 // Only allow the test relay URL passed by the caller if it is a *.workers.dev https link.
 export function relayFrom(request) {
+  // Test-only override: a relay URL in ?relay= is honoured only while no VOZ_RELAY_SECRET is set
+  // (so the shared secret can never be sent to a caller-supplied host).
+  const secretSet = Boolean((process.env.VOZ_RELAY_SECRET || '').trim());
   let raw = '';
   try { raw = new URL(request?.url || '/', 'http://x').searchParams.get('relay') || ''; } catch { raw = ''; }
-  if (raw) {
+  if (raw && !secretSet) {
     raw = String(raw).trim().replace(/\/+$/, '');
-    return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/i.test(raw) ? raw : '';
+    return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(?:workers\.dev|trycloudflare\.com|lhr\.life|localhost\.run)$/i.test(raw) ? raw : '';
   }
   const envRelay = String(process.env.VOZ_RELAY_URL || '').trim().replace(/\/+$/, '');
   return /^https?:\/\//i.test(envRelay) ? envRelay : '';
